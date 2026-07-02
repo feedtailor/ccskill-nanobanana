@@ -2,6 +2,7 @@
 Nano Banana Pro 画像生成スクリプトのテスト
 """
 
+import json
 import os
 import sys
 import tempfile
@@ -423,6 +424,110 @@ class TestGenerateImageModel:
                 prompt="テスト", resolution="2K", output_dir=tmpdir
             )
         assert result is None
+
+
+class TestMetadataSidecar:
+    """JSONメタデータサイドカー出力のテスト (issue 008)"""
+
+    @staticmethod
+    def _mock_response(mock_genai, mime_type="image/png"):
+        mock_client = Mock()
+        mock_genai.Client.return_value = mock_client
+
+        mock_image = Mock()
+        mock_inline_data = Mock()
+        mock_inline_data.mime_type = mime_type
+
+        mock_part = Mock()
+        mock_part.text = None
+        mock_part.inline_data = mock_inline_data
+        mock_part.as_image.return_value = mock_image
+
+        mock_response = Mock()
+        mock_response.parts = [mock_part]
+        mock_client.models.generate_content.return_value = mock_response
+        return mock_client
+
+    @patch("generate_image.genai")
+    def test_sidecar_created_next_to_image(self, mock_genai):
+        """画像と同じフォルダに {画像名}.json が生成される"""
+        self._mock_response(mock_genai)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = generate_image(prompt="テスト", output_dir=tmpdir)
+
+            assert result is not None
+            sidecar = Path(result + ".json")
+            assert sidecar.exists()
+            assert sidecar.parent == Path(result).parent
+
+    @patch("generate_image.genai")
+    def test_sidecar_records_generation_conditions(self, mock_genai):
+        """プロンプト・モデル・解像度・アスペクト比・参照画像が記録される"""
+        self._mock_response(mock_genai)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = generate_image(
+                prompt="夕焼けの海岸線",
+                aspect_ratio="1:1",
+                output_dir=tmpdir,
+            )
+
+            meta = json.loads(Path(result + ".json").read_text(encoding="utf-8"))
+            assert meta["prompt"] == "夕焼けの海岸線"
+            assert meta["model"] == "gemini-3.1-flash-lite-image"
+            assert meta["model_alias"] == "lite"
+            assert meta["resolution"] == "1K"
+            assert meta["aspect_ratio"] == "1:1"
+            assert meta["reference_images"] == []
+            assert meta["mime_type"] == "image/png"
+            assert "timestamp" in meta
+
+    @patch("generate_image.genai")
+    def test_sidecar_records_reference_images(self, mock_genai):
+        """参照画像のパスが記録される"""
+        self._mock_response(mock_genai)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            ref_path = Path(tmpdir) / "ref.png"
+            ref_path.touch()
+
+            with patch("generate_image.Image"):
+                result = generate_image(
+                    prompt="背景変更",
+                    output_dir=tmpdir,
+                    reference_images=[str(ref_path)],
+                )
+
+            meta = json.loads(Path(result + ".json").read_text(encoding="utf-8"))
+            assert meta["reference_images"] == [str(ref_path)]
+
+    @patch("generate_image.genai")
+    def test_sidecar_japanese_is_readable(self, mock_genai):
+        """日本語プロンプトが ensure_ascii=False で可読保存される"""
+        self._mock_response(mock_genai)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = generate_image(prompt="桜と富士山", output_dir=tmpdir)
+
+            raw = Path(result + ".json").read_text(encoding="utf-8")
+            assert "桜と富士山" in raw  # エスケープされていない
+
+    @patch("generate_image.genai")
+    def test_sidecar_model_alias_passthrough(self, mock_genai):
+        """モデルIDを直接指定した場合は model_alias にそのまま記録される"""
+        self._mock_response(mock_genai)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = generate_image(
+                prompt="テスト",
+                model="gemini-3.1-flash-image",
+                output_dir=tmpdir,
+            )
+
+            meta = json.loads(Path(result + ".json").read_text(encoding="utf-8"))
+            assert meta["model"] == "gemini-3.1-flash-image"
+            assert meta["model_alias"] == "gemini-3.1-flash-image"
 
 
 class TestGetOutputPathWithMimeType:

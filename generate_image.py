@@ -16,6 +16,7 @@ Google Nano Banana シリーズ（Gemini Image API）を使用して画像を生
 """
 
 import argparse
+import json
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -78,6 +79,38 @@ def validate_resolution(model_id: str, resolution: str) -> str | None:
             f"（対応: {', '.join(supported)}）"
         )
     return None
+
+
+def build_metadata(
+    prompt: str,
+    model: str,
+    model_id: str,
+    resolution: str,
+    aspect_ratio: str,
+    reference_images: list[str] | None,
+    mime_type: str
+) -> dict:
+    """生成条件を記録するメタデータを構築する"""
+    return {
+        "model": model_id,
+        "model_alias": model,
+        "prompt": prompt,
+        "resolution": resolution,
+        "aspect_ratio": aspect_ratio,
+        "reference_images": list(reference_images) if reference_images else [],
+        "mime_type": mime_type,
+        "timestamp": datetime.now().isoformat(timespec="seconds"),
+    }
+
+
+def save_metadata(image_path: Path, metadata: dict) -> Path:
+    """画像と同じフォルダに {画像名}.json としてメタデータを保存する"""
+    sidecar_path = Path(str(image_path) + ".json")
+    sidecar_path.write_text(
+        json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return sidecar_path
 
 
 def parse_args(args: list[str] | None = None) -> argparse.Namespace:
@@ -214,7 +247,21 @@ def generate_image(
             image = part.as_image()
             output_path = get_output_path(output_dir, mime_type)
             image.save(str(output_path))
+
+            # 生成条件をJSONサイドカーとして保存
+            metadata = build_metadata(
+                prompt=prompt,
+                model=model,
+                model_id=model_id,
+                resolution=resolution,
+                aspect_ratio=aspect_ratio,
+                reference_images=reference_images,
+                mime_type=mime_type,
+            )
+            sidecar_path = save_metadata(output_path, metadata)
+
             print(f"[Success] 画像を保存しました: {output_path}")
+            print(f"[Info] メタデータを保存しました: {sidecar_path}")
             return str(output_path)
 
     print("[Warning] レスポンスに画像が含まれていませんでした")
