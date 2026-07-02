@@ -15,6 +15,12 @@ Google Nano Banana ファミリー (Gemini Image API) を使用した Claude Cod
 - **ギャラリー内蔵**: 生成画像をユーザ共通で蓄積し、`ccskill-nanobanana browse` でいつでも閲覧（MidJourney 風ローカルギャラリー、静的 HTML/CSS/JS のみ）
 - 参照画像による編集（最大14枚）、アスペクト比・解像度の指定
 
+## 作例
+
+[能力調査ギャラリー](docs/gallery.ja.md) を参照してください。Lite で26ジャンルを
+生成（ccskill-gptimage ギャラリーと同一プロンプトで横比較可能）し、
+Lite と Pro の比較も掲載しています。
+
 ## 必要環境
 
 - **Python 3.10 以上**

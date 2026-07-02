@@ -14,6 +14,12 @@ A Claude Code skill for image generation using the Google Nano Banana family
 - **Built-in gallery**: all generated images are stocked user-wide; browse them anytime with `ccskill-nanobanana browse` (MidJourney-style local gallery, static HTML/CSS/JS only)
 - Reference-image editing (up to 14 images), aspect ratio and resolution control
 
+## Examples
+
+See the [Capability Gallery](docs/gallery.md) — 26 genres generated with Lite
+(same prompts as the ccskill-gptimage gallery, for side-by-side comparison),
+plus Lite vs Pro comparisons.
+
 ## Requirements
 
 - **Python 3.10+**
