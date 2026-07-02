@@ -1,160 +1,171 @@
-# Nano Banana Pro Image Generation Skill
+# ccskill-nanobanana
 
 [日本語版 README](README.ja.md)
 
-A Claude Code skill for image generation using the Google Nano Banana Pro (Gemini 3 Pro Image) API. Can also be used as a standalone image generation script.
+A Claude Code skill for image generation using the Google Nano Banana family
+(Gemini Image API). Part of the **ccskill** series ([ccskill-gptimage](https://github.com/feedtailor/ccskill-gptimage) is its sister skill).
+
+## Features
+
+- **Two models**: Nano Banana 2 Lite (`gemini-3.1-flash-lite-image`, fast & low-cost, default) and Nano Banana Pro (`gemini-3-pro-image`, high-resolution & dense text)
+- **One-command install**: clone → `./install.sh` → done
+- **Works everywhere**: registers a user-level Claude Code skill and a `ccskill-nanobanana` CLI available from any project
+- **Generation records**: every image gets a JSON metadata sidecar (prompt, model, options)
+- **Built-in gallery**: all generated images are stocked user-wide; browse them anytime with `ccskill-nanobanana browse` (MidJourney-style local gallery, static HTML/CSS/JS only)
+- Reference-image editing (up to 14 images), aspect ratio and resolution control
+
+## Requirements
+
+- **Python 3.10+**
+- **Gemini API key** — get one at [Google AI Studio](https://aistudio.google.com/apikey)
+  > Note: Nano Banana models are paid APIs; billing setup is required.
 
 ## Setup
 
-### Requirements
-
-- **Python 3.10 or later** (required by `google-genai` library)
-
-### 1. Clone the Repository
-
 ```bash
-cd /path/to/your-projects  # any location you prefer
+# 1. Clone
 git clone https://github.com/feedtailor/ccskill-nanobanana.git
 cd ccskill-nanobanana
+
+# 2. Configure your API key
+echo 'GEMINI_API_KEY=your-api-key-here' > .env
+
+# 3. Install
+./install.sh
 ```
 
-### 2. Get API Key
+`install.sh` is idempotent and does everything:
 
-1. Go to [Google AI Studio](https://aistudio.google.com/apikey)
-2. Sign in with your Google account
-3. Click "Get API key" to obtain your API key
-    > **Note**: Nano Banana Pro has no free tier, so billing setup is required
+1. Finds Python 3.10+ and builds the venv with dependencies
+2. Installs the `ccskill-nanobanana` command into `~/.local/bin`
+3. Registers the user-level Claude Code skill (`~/.claude/skills/ccskill-nanobanana`)
+4. Migrates any old **nano-banana-pro** (v1) skill registration automatically
+5. Checks your API key configuration (presence only; secrets are never read)
 
-### 3. Configure Environment Variables
+### Migrating from v1 (nano-banana-pro)
 
-Copy `.env.example` to create `.env`:
-
-```bash
-cp .env.example .env
-```
-
-Edit the `.env` file and set your API key:
-
-```
-GEMINI_API_KEY=your-api-key-here
-```
-
-### 4. Install Dependencies
-
-```bash
-# Create venv with Python 3.10 or later
-python3 -m venv venv
-source venv/bin/activate
-python -m pip install -r requirements.txt
-```
-
-### 5. Set Environment Variable (for use as a skill)
-
-Add to your `.bashrc` or `.zshrc`:
-
-```bash
-export CCSKILL_NANOBANANA_DIR="/path/to/ccskill-nanobanana"
-```
+Just run `./install.sh` — the old user-level skill registration is replaced
+automatically. If you had created per-project symlinks
+(`your-project/.claude/skills/nano-banana-pro`), remove them; the skill is now
+registered user-level and available in every project. The old
+`CCSKILL_NANOBANANA_DIR` export in your shell config is no longer required
+(harmless if left).
 
 ## Usage
 
-### Run from Command Line
+In any Claude Code project, just ask:
+
+> "Generate a hero image of a sunrise over Mt. Fuji"
+
+Claude picks the model, crafts the prompt, and runs the command for you.
+
+### CLI
 
 ```bash
-source venv/bin/activate
-python generate_image.py "a cat playing piano"
+ccskill-nanobanana generate "a cat playing piano in watercolor style"
+ccskill-nanobanana generate "sunset coastline" --model pro --resolution 4K --aspect 16:9
+ccskill-nanobanana generate "change background to sunset" --reference ./original.png
+ccskill-nanobanana browse     # browse everything you have generated
+ccskill-nanobanana doctor     # diagnose your setup
 ```
 
 ### Options
 
 | Option | Description | Default | Choices |
 |--------|-------------|---------|---------|
-| `--resolution` | Output resolution | 2K | 1K, 2K, 4K |
-| `--aspect` | Aspect ratio | 16:9 | 1:1, 16:9, 9:16, 4:3, etc. |
-| `--output` | Output directory | ./generated_images | any path |
-| `--reference` | Reference image(s) (up to 14) | none | image file path |
+| `--model` | Model to use | `lite` | `lite`, `pro`, or any Gemini image model ID |
+| `--resolution` | Output resolution | lite: `1K` / pro: `2K` | `1K`, `2K`, `4K` (lite: 1K only) |
+| `--aspect` | Aspect ratio | `16:9` | `1:1`, `16:9`, `9:16`, `4:3`, etc. |
+| `--output` | Output directory | `./generated_images` | any path |
+| `--reference` | Reference image(s), repeatable | none | image path (up to 14) |
 
-### Examples
+### Models
 
-```bash
-# Basic usage
-python generate_image.py "sunset coastline"
+| | Lite (default) | Pro |
+|---|---|---|
+| Model ID | `gemini-3.1-flash-lite-image` | `gemini-3-pro-image` |
+| Cost (approx.) | ~$0.034 / image | ~$0.134–$0.24 / image |
+| Resolution | 1K | 1K / 2K / 4K |
+| Best for | everyday images, fast iteration | dense text, infographics, 2K/4K |
 
-# High-resolution wide image
-python generate_image.py "mountain landscape" --resolution 4K --aspect 16:9
+## Gallery
 
-# Specify output directory
-python generate_image.py "logo design" --output ./assets/
-```
-
-### Image Editing with Reference Images
-
-Edit or modify existing images by providing reference images:
+Every generated image (from any project) is stocked into
+`~/.ccskill-nanobanana/gallery/` (override with `CCSKILL_NANOBANANA_GALLERY_DIR`).
 
 ```bash
-# Change background
-python generate_image.py "change background to sunset" --reference ./original.png
-
-# Use multiple reference images
-python generate_image.py "draw this person in this pose" \
-    --reference ./person.png \
-    --reference ./pose.png
+ccskill-nanobanana browse
 ```
 
-Reference image use cases:
-- Partial image editing (background change, color adjustment, etc.)
-- Style transfer (apply style from another image)
-- Character consistency
-- Image compositing
+Serves a local, MidJourney-style gallery at `http://127.0.0.1:8765/`:
+thumbnail grid, model filter, detail view with prompt & options sidebar,
+keyboard navigation (←/→), image download, and copy buttons for the prompt
+and a ready-to-run re-generation command. Static HTML/CSS/JS only — no
+database, no server-side code.
 
-## Use as Claude Code Skill
+## Output Files
 
-### Install to Other Projects
+```
+generated_images/
+├── 20260702_153045.png        # the image (extension auto-detected)
+└── 20260702_153045.png.json   # metadata sidecar
+```
 
-Install via symbolic link (recommended):
+```json
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "a cat playing piano in watercolor style",
+  "resolution": "1K",
+  "aspect_ratio": "16:9",
+  "reference_images": [],
+  "mime_type": "image/png",
+  "timestamp": "2026-07-02T15:30:45"
+}
+```
+
+## Updating
 
 ```bash
-# Create .claude/skills directory in target project if it doesn't exist
-mkdir -p /path/to/your-project/.claude/skills
-
-# Create symbolic link
-ln -s $CCSKILL_NANOBANANA_DIR/.claude/skills/nano-banana-pro \
-      /path/to/your-project/.claude/skills/nano-banana-pro
+cd /path/to/ccskill-nanobanana && git pull
 ```
 
-Claude Code will automatically use this skill when image generation is needed.
+Symlinks pick up the update immediately; no re-install needed.
 
-Run `git pull` on this repository to update the skill in all linked projects.
-
-### Skill Language Configuration
-
-By default, the skill uses English (`SKILL.md`). To use the Japanese version:
+## Uninstalling
 
 ```bash
-cd $CCSKILL_NANOBANANA_DIR/.claude/skills/nano-banana-pro
-
-# Switch to Japanese
-mv SKILL.md SKILL.en.md
-ln -s SKILL.ja.md SKILL.md
-
-# To switch back to English
-rm SKILL.md
-mv SKILL.en.md SKILL.md
+ccskill-nanobanana uninstall
 ```
+
+Removes the command and skill symlinks. The repository, venv, and your
+gallery store are kept intact.
 
 ## Testing
 
 ```bash
-source venv/bin/activate
-python -m pytest tests/ -v
+venv/bin/python -m pytest tests/ -v
 ```
+
+All tests run offline (API calls are mocked; no charges).
 
 ## Specifications
 
-- **Model**: `gemini-3-pro-image-preview` (Nano Banana Pro)
-- **Output format**: Automatically determined from API response (PNG/JPEG/WebP)
-- **Filename**: Timestamp format (e.g., `20251130_153045.png`, `20251130_153045.jpg`)
-- **Watermark**: Generated images include SynthID
+- **Models**: `gemini-3.1-flash-lite-image` (Nano Banana 2 Lite) / `gemini-3-pro-image` (Nano Banana Pro)
+- **Output format**: auto-detected from API response (PNG/JPEG/WebP)
+- **Filename**: timestamp format (e.g., `20260702_153045.png`)
+- **Watermark**: generated images include SynthID
+
+## Troubleshooting
+
+Run `ccskill-nanobanana doctor` first.
+
+| Symptom | Fix |
+|---|---|
+| `command not found` | re-run `./install.sh`; ensure `~/.local/bin` is in PATH |
+| API key error | set `GEMINI_API_KEY` (env var or `.env` in the repo root) |
+| resolution error with lite | lite is 1K-only; drop `--resolution` or use `--model pro` |
+| old `nano-banana-pro` skill remains | re-run `./install.sh` (auto-migrates) |
 
 ## License
 

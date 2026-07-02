@@ -1,160 +1,171 @@
-# Nano Banana Pro 画像生成スキル
+# ccskill-nanobanana
 
 [English README](README.md)
 
-Google Nano Banana Pro (Gemini 3 Pro Image) API を使用した Claude Code 用画像生成スキルです。画像生成スクリプト単体として使用することもできます。
+Google Nano Banana ファミリー (Gemini Image API) を使用した Claude Code 用
+画像生成スキルです。**ccskill** シリーズの一員です
+（姉妹スキル: [ccskill-gptimage](https://github.com/feedtailor/ccskill-gptimage)）。
+
+## 特徴
+
+- **2つのモデル対応**: Nano Banana 2 Lite（`gemini-3.1-flash-lite-image`、高速・低コスト、デフォルト）と Nano Banana Pro（`gemini-3-pro-image`、高解像度・高密度テキスト）
+- **ワンコマンドインストール**: clone → `./install.sh` で完了
+- **どこでも使える**: ユーザレベルの Claude Code スキルと `ccskill-nanobanana` CLI をどのプロジェクトからでも利用可能
+- **生成記録**: 全画像に JSON メタデータ（プロンプト・モデル・オプション）を付与
+- **ギャラリー内蔵**: 生成画像をユーザ共通で蓄積し、`ccskill-nanobanana browse` でいつでも閲覧（MidJourney 風ローカルギャラリー、静的 HTML/CSS/JS のみ）
+- 参照画像による編集（最大14枚）、アスペクト比・解像度の指定
+
+## 必要環境
+
+- **Python 3.10 以上**
+- **Gemini API キー** — [Google AI Studio](https://aistudio.google.com/apikey) で取得
+  > Nano Banana は有償APIのため、課金設定が必要です
 
 ## セットアップ
 
-### 必要環境
-
-- **Python 3.10 以上**（`google-genai` ライブラリの要件）
-
-### 1. リポジトリのクローン
-
 ```bash
-cd /path/to/your-projects  # 任意の場所
+# 1. クローン
 git clone https://github.com/feedtailor/ccskill-nanobanana.git
 cd ccskill-nanobanana
+
+# 2. APIキーの設定
+echo 'GEMINI_API_KEY=your-api-key-here' > .env
+
+# 3. インストール
+./install.sh
 ```
 
-### 2. APIキーの取得
+`install.sh` は冪等で、以下を全て自動で行います:
 
-1. [Google AI Studio](https://aistudio.google.com/apikey) にアクセス
-2. Google アカウントでログイン
-3. 「Get API key」をクリックしてAPIキーを取得
-    > **注意**: Nano Banana Pro は無料枠がないため、課金設定が必要になります
+1. Python 3.10+ を探して venv と依存関係を構築
+2. `ccskill-nanobanana` コマンドを `~/.local/bin` に登録
+3. ユーザレベルの Claude Code スキルを登録（`~/.claude/skills/ccskill-nanobanana`）
+4. 旧バージョン **nano-banana-pro** (v1) のスキル登録を自動マイグレーション
+5. APIキー設定の確認（存在確認のみ。秘密の中身は読みません）
 
-### 3. 環境変数の設定
+### v1 (nano-banana-pro) からの移行
 
-`.env.example` をコピーして `.env` を作成します：
-
-```bash
-cp .env.example .env
-```
-
-`.env` ファイルを編集し、取得したAPIキーを設定します：
-
-```
-GEMINI_API_KEY=your-api-key-here
-```
-
-### 4. 依存パッケージのインストール
-
-```bash
-# Python 3.10 以上で venv を作成
-python3 -m venv venv
-source venv/bin/activate
-python -m pip install -r requirements.txt
-```
-
-### 5. 環境変数の設定（スキルとして使用する場合）
-
-`.bashrc` や `.zshrc` に以下を追加：
-
-```bash
-export CCSKILL_NANOBANANA_DIR="/path/to/ccskill-nanobanana"
-```
+`./install.sh` を実行するだけです。旧いユーザレベルのスキル登録は自動で
+置き換えられます。プロジェクト個別に symlink を作っていた場合
+（`your-project/.claude/skills/nano-banana-pro`）は削除してください。
+スキルはユーザレベル登録になり、全プロジェクトで使えます。
+シェル設定に残っている `CCSKILL_NANOBANANA_DIR` の export は不要になりました
+（残っていても無害です）。
 
 ## 使い方
 
-### コマンドラインから直接実行
+Claude Code のどのプロジェクトでも、こう頼むだけです:
+
+> 「富士山から昇る朝日のヒーロー画像を生成して」
+
+モデル選定・プロンプト作成・コマンド実行は Claude が行います。
+
+### CLI
 
 ```bash
-source venv/bin/activate
-python generate_image.py "猫がピアノを弾いている"
+ccskill-nanobanana generate "水彩画スタイルでピアノを弾く猫"
+ccskill-nanobanana generate "夕焼けの海岸線" --model pro --resolution 4K --aspect 16:9
+ccskill-nanobanana generate "背景を夕焼けに変更" --reference ./original.png
+ccskill-nanobanana browse     # 生成してきた画像を一覧・閲覧
+ccskill-nanobanana doctor     # 環境診断
 ```
 
 ### オプション
 
 | オプション | 説明 | デフォルト | 選択肢 |
-|------------|------|------------|--------|
-| `--resolution` | 出力解像度 | 2K | 1K, 2K, 4K |
-| `--aspect` | アスペクト比 | 16:9 | 1:1, 16:9, 9:16, 4:3 など |
-| `--output` | 出力ディレクトリ | ./generated_images | 任意のパス |
-| `--reference` | 参照画像（複数指定可、最大14枚） | なし | 画像ファイルパス |
+|--------|------|---------|---------|
+| `--model` | 使用モデル | `lite` | `lite`, `pro`, 任意の Gemini 画像モデルID |
+| `--resolution` | 出力解像度 | lite: `1K` / pro: `2K` | `1K`, `2K`, `4K`（lite は 1K のみ） |
+| `--aspect` | アスペクト比 | `16:9` | `1:1`, `16:9`, `9:16`, `4:3` など |
+| `--output` | 出力ディレクトリ | `./generated_images` | 任意のパス |
+| `--reference` | 参照画像（複数指定可） | なし | 画像パス（最大14枚） |
 
-### 使用例
+### モデル
 
-```bash
-# 基本的な使い方
-python generate_image.py "夕焼けの海岸線"
+| | Lite（デフォルト） | Pro |
+|---|---|---|
+| モデルID | `gemini-3.1-flash-lite-image` | `gemini-3-pro-image` |
+| コスト(目安) | 約 $0.034 / 枚 | 約 $0.134〜$0.24 / 枚 |
+| 解像度 | 1K | 1K / 2K / 4K |
+| 得意分野 | 日常的な画像、高速な反復 | 高密度テキスト、インフォグラフィック、2K/4K |
 
-# 高解像度ワイド画像
-python generate_image.py "山岳風景" --resolution 4K --aspect 16:9
+## ギャラリー
 
-# 出力先を指定
-python generate_image.py "ロゴデザイン" --output ./assets/
-```
-
-### 参照画像を使った編集
-
-既存の画像を参照して編集・変更ができます：
+生成した画像は（どのプロジェクトからでも）`~/.ccskill-nanobanana/gallery/`
+に蓄積されます（`CCSKILL_NANOBANANA_GALLERY_DIR` で変更可能）。
 
 ```bash
-# 背景を変更
-python generate_image.py "背景を夕焼けに変更して" --reference ./original.png
-
-# 複数の参照画像を使用
-python generate_image.py "この人物をこのポーズで描いて" \
-    --reference ./person.png \
-    --reference ./pose.png
+ccskill-nanobanana browse
 ```
 
-参照画像の用途：
-- 画像の部分編集（背景変更、色調整など）
-- スタイル転送（別の画像のスタイルを適用）
-- キャラクター一貫性の維持
-- 複数画像の合成
+`http://127.0.0.1:8765/` で MidJourney 風のローカルギャラリーを表示します:
+サムネイル一覧、モデルフィルタ、プロンプト・オプション付き詳細ビュー、
+キーボード移動（←/→）、画像ダウンロード、プロンプトや再実行コマンドの
+コピーボタン。静的 HTML/CSS/JS のみで、DB・サーバサイドコードは使いません。
 
-## Claude Code スキルとして使用
+## 出力ファイル
 
-### 他のプロジェクトへのインストール
+```
+generated_images/
+├── 20260702_153045.png        # 画像（拡張子は自動判定）
+└── 20260702_153045.png.json   # メタデータ
+```
 
-シンボリックリンクを使ってインストール（推奨）：
+```json
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "水彩画スタイルでピアノを弾く猫",
+  "resolution": "1K",
+  "aspect_ratio": "16:9",
+  "reference_images": [],
+  "mime_type": "image/png",
+  "timestamp": "2026-07-02T15:30:45"
+}
+```
+
+## アップデート
 
 ```bash
-# インストール先のプロジェクトに .claude/skills ディレクトリがなければ作成
-mkdir -p /path/to/your-project/.claude/skills
-
-# シンボリックリンクを作成
-ln -s $CCSKILL_NANOBANANA_DIR/.claude/skills/nano-banana-pro \
-      /path/to/your-project/.claude/skills/nano-banana-pro
+cd /path/to/ccskill-nanobanana && git pull
 ```
 
-これで Claude Code から画像生成が必要な場面で、このスキルが自動的に利用されます。
+symlink 経由のため即座に反映されます。再インストールは不要です。
 
-本体リポジトリを `git pull` すれば、リンク先のプロジェクトでも自動的にスキルが更新されます。
-
-### スキル言語の設定
-
-デフォルトでは英語版（`SKILL.md`）が使用されます。日本語版を使用するには：
+## アンインストール
 
 ```bash
-cd $CCSKILL_NANOBANANA_DIR/.claude/skills/nano-banana-pro
-
-# 日本語に切り替え
-mv SKILL.md SKILL.en.md
-ln -s SKILL.ja.md SKILL.md
-
-# 英語に戻す場合
-rm SKILL.md
-mv SKILL.en.md SKILL.md
+ccskill-nanobanana uninstall
 ```
+
+コマンドとスキルの symlink を削除します。リポジトリ・venv・ギャラリーは
+そのまま残ります。
 
 ## テスト
 
 ```bash
-source venv/bin/activate
-python -m pytest tests/ -v
+venv/bin/python -m pytest tests/ -v
 ```
+
+全テストはオフラインで実行されます（API呼び出しはモック。課金なし）。
 
 ## 仕様
 
-- **モデル**: `gemini-3-pro-image-preview` (Nano Banana Pro)
-- **出力形式**: APIが返す形式に応じて自動決定（PNG/JPEG/WebP）
-- **ファイル名**: タイムスタンプ形式（例: `20251130_153045.png`、`20251130_153045.jpg`）
-- **ウォーターマーク**: 生成画像には SynthID が埋め込まれます
+- **モデル**: `gemini-3.1-flash-lite-image` (Nano Banana 2 Lite) / `gemini-3-pro-image` (Nano Banana Pro)
+- **出力形式**: APIレスポンスから自動判定 (PNG/JPEG/WebP)
+- **ファイル名**: タイムスタンプ形式（例: `20260702_153045.png`）
+- **ウォーターマーク**: 生成画像には SynthID が含まれます
+
+## トラブルシューティング
+
+まず `ccskill-nanobanana doctor` を実行してください。
+
+| 症状 | 対処 |
+|---|---|
+| `command not found` | `./install.sh` を再実行。`~/.local/bin` が PATH にあるか確認 |
+| APIキーのエラー | `GEMINI_API_KEY` を設定（環境変数またはリポジトリ直下の `.env`） |
+| lite で解像度エラー | lite は 1K のみ。`--resolution` を外すか `--model pro` を使用 |
+| 旧 `nano-banana-pro` スキルが残る | `./install.sh` を再実行（自動移行されます） |
 
 ## ライセンス
 
