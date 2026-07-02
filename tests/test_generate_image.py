@@ -17,10 +17,15 @@ from generate_image import (
     generate_image,
     parse_args,
     get_output_path,
-    DEFAULT_RESOLUTION,
+    resolve_model,
+    validate_resolution,
+    DEFAULT_MODEL,
     DEFAULT_ASPECT_RATIO,
     DEFAULT_OUTPUT_DIR,
     MIME_TO_EXT,
+    MODEL_ALIASES,
+    MODEL_RESOLUTIONS,
+    MODEL_DEFAULT_RESOLUTION,
 )
 
 
@@ -31,9 +36,10 @@ class TestParseArgs:
         """プロンプトのみ指定"""
         args = parse_args(["猫がピアノを弾いている"])
         assert args.prompt == "猫がピアノを弾いている"
-        assert args.resolution == DEFAULT_RESOLUTION
+        assert args.resolution is None  # モデル別デフォルトに解決される
         assert args.aspect == DEFAULT_ASPECT_RATIO
         assert args.output == DEFAULT_OUTPUT_DIR
+        assert args.model == DEFAULT_MODEL
 
     def test_with_resolution(self):
         """解像度を指定"""
@@ -116,7 +122,7 @@ class TestGenerateImage:
         with tempfile.TemporaryDirectory() as tmpdir:
             result = generate_image(
                 prompt="テスト画像",
-                resolution="2K",
+                resolution="1K",
                 aspect_ratio="1:1",
                 output_dir=tmpdir
             )
@@ -124,7 +130,7 @@ class TestGenerateImage:
             # API呼び出しの確認
             mock_client.models.generate_content.assert_called_once()
             call_kwargs = mock_client.models.generate_content.call_args
-            assert call_kwargs.kwargs["model"] == "gemini-3-pro-image-preview"
+            assert call_kwargs.kwargs["model"] == "gemini-3.1-flash-lite-image"
 
             # 画像保存の確認
             mock_image.save.assert_called_once()
@@ -148,7 +154,7 @@ class TestGenerateImage:
         with tempfile.TemporaryDirectory() as tmpdir:
             result = generate_image(
                 prompt="テスト",
-                resolution="2K",
+                resolution="1K",
                 aspect_ratio="1:1",
                 output_dir=tmpdir
             )
@@ -165,7 +171,7 @@ class TestGenerateImage:
             with pytest.raises(Exception, match="API Error"):
                 generate_image(
                     prompt="テスト",
-                    resolution="2K",
+                    resolution="1K",
                     aspect_ratio="1:1",
                     output_dir=tmpdir
                 )
@@ -227,7 +233,7 @@ class TestReferenceImageOption:
 
             result = generate_image(
                 prompt="背景を夕焼けに変更",
-                resolution="2K",
+                resolution="1K",
                 aspect_ratio="1:1",
                 output_dir=tmpdir,
                 reference_images=[str(ref_image_path)]
@@ -253,7 +259,7 @@ class TestReferenceImageValidation:
         with tempfile.TemporaryDirectory() as tmpdir:
             result = generate_image(
                 prompt="テスト",
-                resolution="2K",
+                resolution="1K",
                 aspect_ratio="1:1",
                 output_dir=tmpdir,
                 reference_images=["/nonexistent/path/to/image.png"]
@@ -265,7 +271,7 @@ class TestReferenceImageValidation:
         with tempfile.TemporaryDirectory() as tmpdir:
             generate_image(
                 prompt="テスト",
-                resolution="2K",
+                resolution="1K",
                 aspect_ratio="1:1",
                 output_dir=tmpdir,
                 reference_images=["/nonexistent/path/to/image.png"]
@@ -279,14 +285,144 @@ class TestReferenceImageValidation:
 class TestDefaultValues:
     """デフォルト値のテスト"""
 
-    def test_default_resolution(self):
-        assert DEFAULT_RESOLUTION == "2K"
+    def test_default_model_is_lite(self):
+        """デフォルトモデルは lite (Nano Banana 2 Lite)"""
+        assert DEFAULT_MODEL == "lite"
 
     def test_default_aspect_ratio(self):
         assert DEFAULT_ASPECT_RATIO == "16:9"
 
     def test_default_output_dir(self):
         assert DEFAULT_OUTPUT_DIR == "./generated_images"
+
+
+class TestModelOption:
+    """モデルオプションのテスト (issue 007)"""
+
+    def test_model_aliases(self):
+        """lite / pro エイリアスが正しいモデルIDに対応"""
+        assert MODEL_ALIASES["lite"] == "gemini-3.1-flash-lite-image"
+        assert MODEL_ALIASES["pro"] == "gemini-3-pro-image"
+
+    def test_resolve_model_lite(self):
+        assert resolve_model("lite") == "gemini-3.1-flash-lite-image"
+
+    def test_resolve_model_pro(self):
+        assert resolve_model("pro") == "gemini-3-pro-image"
+
+    def test_resolve_model_passthrough(self):
+        """エイリアス以外のモデルIDはそのまま通す"""
+        assert resolve_model("gemini-3.1-flash-image") == "gemini-3.1-flash-image"
+
+    def test_parse_args_model_pro(self):
+        args = parse_args(["プロンプト", "--model", "pro"])
+        assert args.model == "pro"
+
+    def test_parse_args_model_full_id(self):
+        """任意のモデルID文字列も受け付ける"""
+        args = parse_args(["プロンプト", "--model", "gemini-3.1-flash-image"])
+        assert args.model == "gemini-3.1-flash-image"
+
+    def test_lite_supports_1k_only(self):
+        assert MODEL_RESOLUTIONS["gemini-3.1-flash-lite-image"] == ["1K"]
+
+    def test_pro_supports_up_to_4k(self):
+        assert MODEL_RESOLUTIONS["gemini-3-pro-image"] == ["1K", "2K", "4K"]
+
+    def test_default_resolution_per_model(self):
+        """モデル別デフォルト解像度: lite=1K, pro=2K"""
+        assert MODEL_DEFAULT_RESOLUTION["gemini-3.1-flash-lite-image"] == "1K"
+        assert MODEL_DEFAULT_RESOLUTION["gemini-3-pro-image"] == "2K"
+
+
+class TestValidateResolution:
+    """モデル別解像度バリデーションのテスト (issue 007)"""
+
+    def test_lite_1k_is_valid(self):
+        assert validate_resolution("gemini-3.1-flash-lite-image", "1K") is None
+
+    def test_lite_2k_is_invalid(self):
+        error = validate_resolution("gemini-3.1-flash-lite-image", "2K")
+        assert error is not None
+        assert "1K" in error
+
+    def test_lite_4k_is_invalid(self):
+        assert validate_resolution("gemini-3.1-flash-lite-image", "4K") is not None
+
+    def test_pro_4k_is_valid(self):
+        assert validate_resolution("gemini-3-pro-image", "4K") is None
+
+    def test_unknown_model_skips_validation(self):
+        """未知のモデルIDはバリデーションをスキップ"""
+        assert validate_resolution("some-future-model", "4K") is None
+
+
+class TestGenerateImageModel:
+    """generate_image のモデル指定テスト (issue 007)"""
+
+    @staticmethod
+    def _mock_response(mock_genai):
+        mock_client = Mock()
+        mock_genai.Client.return_value = mock_client
+
+        mock_image = Mock()
+        mock_inline_data = Mock()
+        mock_inline_data.mime_type = "image/png"
+
+        mock_part = Mock()
+        mock_part.text = None
+        mock_part.inline_data = mock_inline_data
+        mock_part.as_image.return_value = mock_image
+
+        mock_response = Mock()
+        mock_response.parts = [mock_part]
+        mock_client.models.generate_content.return_value = mock_response
+        return mock_client
+
+    @patch("generate_image.genai")
+    def test_default_model_is_lite_id(self, mock_genai):
+        """モデル未指定時は lite のモデルIDでAPIが呼ばれる"""
+        mock_client = self._mock_response(mock_genai)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            generate_image(prompt="テスト", output_dir=tmpdir)
+
+        call_kwargs = mock_client.models.generate_content.call_args
+        assert call_kwargs.kwargs["model"] == "gemini-3.1-flash-lite-image"
+
+    @patch("generate_image.genai")
+    def test_pro_alias_resolves_to_stable_id(self, mock_genai):
+        """pro 指定で stable の gemini-3-pro-image が使われる"""
+        mock_client = self._mock_response(mock_genai)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            generate_image(prompt="テスト", model="pro", output_dir=tmpdir)
+
+        call_kwargs = mock_client.models.generate_content.call_args
+        assert call_kwargs.kwargs["model"] == "gemini-3-pro-image"
+
+    @patch("generate_image.genai")
+    def test_resolution_defaults_to_model_default(self, mock_genai):
+        """解像度未指定時はモデル別デフォルトが使われる (lite=1K)"""
+        mock_client = self._mock_response(mock_genai)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            generate_image(prompt="テスト", output_dir=tmpdir)
+
+        call_kwargs = mock_client.models.generate_content.call_args
+        image_config = call_kwargs.kwargs["config"].image_config
+        assert image_config.image_size == "1K"
+
+    @patch("generate_image.genai")
+    def test_lite_with_2k_returns_none(self, mock_genai):
+        """lite に 2K を指定するとエラー(None)"""
+        self._mock_response(mock_genai)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = generate_image(
+                prompt="テスト", resolution="2K", output_dir=tmpdir
+            )
+        assert result is None
 
 
 class TestGetOutputPathWithMimeType:
@@ -344,7 +480,7 @@ class TestMimeTypeDetection:
         with tempfile.TemporaryDirectory() as tmpdir:
             result = generate_image(
                 prompt="テスト画像",
-                resolution="2K",
+                resolution="1K",
                 aspect_ratio="1:1",
                 output_dir=tmpdir
             )
@@ -376,7 +512,7 @@ class TestMimeTypeDetection:
         with tempfile.TemporaryDirectory() as tmpdir:
             result = generate_image(
                 prompt="テスト画像",
-                resolution="2K",
+                resolution="1K",
                 aspect_ratio="1:1",
                 output_dir=tmpdir
             )

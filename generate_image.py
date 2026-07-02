@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """
-Nano Banana Pro 画像生成スクリプト
+ccskill-nanobanana 画像生成スクリプト
 
-Google Gemini 3 Pro Image (Nano Banana Pro) APIを使用して画像を生成します。
+Google Nano Banana シリーズ（Gemini Image API）を使用して画像を生成します。
+- Nano Banana 2 Lite (gemini-3.1-flash-lite-image): 低コスト・高速（デフォルト）
+- Nano Banana Pro (gemini-3-pro-image): 高品質・高解像度
 
 使用方法:
-    python generate_image.py "プロンプト" [--resolution 2K] [--aspect 1:1] [--output ./generated_images]
+    python generate_image.py "プロンプト" [--model lite|pro] [--resolution 1K] [--aspect 1:1]
     python generate_image.py "背景を変更" --reference original.png
 
 環境変数:
@@ -28,9 +30,28 @@ _script_dir = Path(__file__).parent
 load_dotenv(_script_dir / ".env")
 
 # デフォルト値
-DEFAULT_RESOLUTION = "2K"
+DEFAULT_MODEL = "lite"
 DEFAULT_ASPECT_RATIO = "16:9"
 DEFAULT_OUTPUT_DIR = "./generated_images"
+
+# モデルエイリアスからモデルIDへのマッピング
+MODEL_ALIASES = {
+    "lite": "gemini-3.1-flash-lite-image",  # Nano Banana 2 Lite
+    "pro": "gemini-3-pro-image",  # Nano Banana Pro
+}
+
+# モデルIDごとの対応解像度（未掲載のモデルIDはバリデーションしない）
+MODEL_RESOLUTIONS = {
+    "gemini-3.1-flash-lite-image": ["1K"],
+    "gemini-3-pro-image": ["1K", "2K", "4K"],
+}
+
+# モデルIDごとのデフォルト解像度
+MODEL_DEFAULT_RESOLUTION = {
+    "gemini-3.1-flash-lite-image": "1K",
+    "gemini-3-pro-image": "2K",
+}
+FALLBACK_RESOLUTION = "1K"
 
 # MIMEタイプから拡張子へのマッピング
 MIME_TO_EXT = {
@@ -40,10 +61,29 @@ MIME_TO_EXT = {
 }
 
 
+def resolve_model(model: str) -> str:
+    """モデルエイリアス（lite/pro）をモデルIDに解決する。エイリアス以外はそのまま返す"""
+    return MODEL_ALIASES.get(model, model)
+
+
+def validate_resolution(model_id: str, resolution: str) -> str | None:
+    """モデルと解像度の組み合わせを検証する。問題なければNone、問題があればエラーメッセージを返す"""
+    supported = MODEL_RESOLUTIONS.get(model_id)
+    if supported is None:
+        # 未知のモデルIDは検証しない（新モデルを妨げないため）
+        return None
+    if resolution not in supported:
+        return (
+            f"モデル {model_id} は解像度 {resolution} に対応していません"
+            f"（対応: {', '.join(supported)}）"
+        )
+    return None
+
+
 def parse_args(args: list[str] | None = None) -> argparse.Namespace:
     """コマンドライン引数をパースする"""
     parser = argparse.ArgumentParser(
-        description="Nano Banana Pro APIで画像を生成します"
+        description="Nano Banana (Gemini Image) APIで画像を生成します"
     )
     parser.add_argument(
         "prompt",
@@ -51,11 +91,20 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
         help="画像生成のプロンプト"
     )
     parser.add_argument(
+        "--model",
+        type=str,
+        default=DEFAULT_MODEL,
+        help=(
+            f"使用モデル: lite (Nano Banana 2 Lite) / pro (Nano Banana Pro) "
+            f"/ 任意のモデルID (デフォルト: {DEFAULT_MODEL})"
+        )
+    )
+    parser.add_argument(
         "--resolution",
         type=str,
-        default=DEFAULT_RESOLUTION,
+        default=None,
         choices=["1K", "2K", "4K"],
-        help=f"出力解像度 (デフォルト: {DEFAULT_RESOLUTION})"
+        help="出力解像度 (デフォルト: lite=1K, pro=2K)"
     )
     parser.add_argument(
         "--aspect",
@@ -92,24 +141,36 @@ def get_output_path(output_dir: str, mime_type: str = "image/png") -> Path:
 
 def generate_image(
     prompt: str,
-    resolution: str,
-    aspect_ratio: str,
-    output_dir: str,
-    reference_images: list[str] | None = None
+    resolution: str | None = None,
+    aspect_ratio: str = DEFAULT_ASPECT_RATIO,
+    output_dir: str = DEFAULT_OUTPUT_DIR,
+    reference_images: list[str] | None = None,
+    model: str = DEFAULT_MODEL
 ) -> str | None:
     """
-    Nano Banana Pro APIで画像を生成する
+    Nano Banana (Gemini Image) APIで画像を生成する
 
     Args:
         prompt: 画像生成のプロンプト
-        resolution: 出力解像度 (1K, 2K, 4K)
+        resolution: 出力解像度 (1K, 2K, 4K)。None ならモデル別デフォルト
         aspect_ratio: アスペクト比 (例: 1:1, 16:9)
         output_dir: 出力ディレクトリ
         reference_images: 参照画像のパスリスト（最大14枚）
+        model: モデルエイリアス (lite/pro) またはモデルID
 
     Returns:
         生成された画像のファイルパス、失敗時はNone
     """
+    model_id = resolve_model(model)
+
+    # 解像度の解決とモデル別バリデーション
+    if resolution is None:
+        resolution = MODEL_DEFAULT_RESOLUTION.get(model_id, FALLBACK_RESOLUTION)
+    error = validate_resolution(model_id, resolution)
+    if error:
+        print(f"[Error] {error}")
+        return None
+
     # 参照画像の存在確認
     if reference_images:
         for image_path in reference_images:
@@ -132,7 +193,7 @@ def generate_image(
         contents = prompt
 
     response = client.models.generate_content(
-        model="gemini-3-pro-image-preview",
+        model=model_id,
         contents=contents,
         config=types.GenerateContentConfig(
             response_modalities=["TEXT", "IMAGE"],
@@ -175,7 +236,8 @@ def main():
             resolution=args.resolution,
             aspect_ratio=args.aspect,
             output_dir=args.output,
-            reference_images=args.reference if args.reference else None
+            reference_images=args.reference if args.reference else None,
+            model=args.model
         )
         if result is None:
             sys.exit(1)
