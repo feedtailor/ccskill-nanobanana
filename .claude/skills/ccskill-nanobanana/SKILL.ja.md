@@ -111,6 +111,7 @@ ccskill-nanobanana generate "この人物をこのポーズで描いて" --refer
 ```bash
 ccskill-nanobanana browse            # http://127.0.0.1:8765/ でギャラリーを表示
 ccskill-nanobanana browse --port 9000
+ccskill-nanobanana browse --bind 0.0.0.0   # リモート開発時に別マシンから見る場合
 ```
 
 MidJourney 風のローカルギャラリー（静的 HTML/CSS/JS、DBなし）:

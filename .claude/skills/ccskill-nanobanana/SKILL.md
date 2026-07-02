@@ -115,6 +115,7 @@ Universal principles (both models):
 ```bash
 ccskill-nanobanana browse            # serves the gallery at http://127.0.0.1:8765/
 ccskill-nanobanana browse --port 9000
+ccskill-nanobanana browse --bind 0.0.0.0   # for remote-dev: view from another machine
 ```
 
 Opens a MidJourney-style local gallery (static HTML/CSS/JS, no DB): thumbnail

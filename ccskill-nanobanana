@@ -44,7 +44,8 @@ Usage: ccskill-nanobanana <command> [args...]
 
 Commands:
   generate <prompt> [options...]   Generate / edit an image (generate_image.py)
-  browse [--port N] [--no-open]    Browse all generated images in your browser
+  browse [--port N] [--bind ADDR] [--no-open]
+                                   Browse all generated images in your browser
   doctor                           Diagnose environment (no secrets read)
   uninstall                        Remove symlinks (~/.local/bin, ~/.claude/skills)
   version                          Show version
@@ -81,6 +82,7 @@ cmd_generate() {
 # アプリは html/css/js のみの静的構成。データは index.json を fetch して表示する。
 cmd_browse() {
     local port=8765
+    local bind="127.0.0.1"
     local sync_only=0
     local no_open=0
 
@@ -89,6 +91,12 @@ cmd_browse() {
             --port)
                 shift
                 port="$1"
+                ;;
+            --bind)
+                # リモート開発などで別マシンのブラウザから見る場合に指定
+                # (例: --bind 0.0.0.0)。デフォルトはローカル限定
+                shift
+                bind="$1"
                 ;;
             --sync-only)
                 sync_only=1
@@ -141,7 +149,7 @@ cmd_browse() {
         (sleep 1 && open "$url") &
     fi
 
-    exec "$PYTHON" -m http.server "$port" --bind 127.0.0.1 --directory "$GALLERY_DIR"
+    exec "$PYTHON" -m http.server "$port" --bind "$bind" --directory "$GALLERY_DIR"
 }
 
 # doctor: 環境を診断する。

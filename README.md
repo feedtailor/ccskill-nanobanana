@@ -109,6 +109,10 @@ keyboard navigation (←/→), image download, and copy buttons for the prompt
 and a ready-to-run re-generation command. Static HTML/CSS/JS only — no
 database, no server-side code.
 
+The server binds to `127.0.0.1` by default. When developing on a remote
+machine, use `--bind` (e.g. `ccskill-nanobanana browse --bind 0.0.0.0`) to
+view the gallery from another machine.
+
 ## Output Files
 
 ```

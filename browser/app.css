@@ -155,6 +155,9 @@ body {
   background: rgba(8, 8, 10, .97);
 }
 
+/* hidden 属性を display 指定より優先させる(常時表示バグの防止) */
+.viewer[hidden] { display: none; }
+
 .viewer-stage {
   flex: 1;
   display: flex;
