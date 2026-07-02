@@ -17,6 +17,8 @@ Google Nano Banana シリーズ（Gemini Image API）を使用して画像を生
 
 import argparse
 import json
+import os
+import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -61,6 +63,10 @@ MIME_TO_EXT = {
     "image/webp": ".webp",
 }
 
+# ギャラリーストア（全プロジェクト横断の生成画像蓄積先）
+GALLERY_DIR_ENV = "CCSKILL_NANOBANANA_GALLERY_DIR"
+DEFAULT_GALLERY_DIR = Path.home() / ".ccskill-nanobanana" / "gallery"
+
 
 def resolve_model(model: str) -> str:
     """モデルエイリアス（lite/pro）をモデルIDに解決する。エイリアス以外はそのまま返す"""
@@ -79,6 +85,80 @@ def validate_resolution(model_id: str, resolution: str) -> str | None:
             f"（対応: {', '.join(supported)}）"
         )
     return None
+
+
+def get_gallery_dir() -> Path:
+    """ギャラリーストアのパスを解決する（環境変数で変更可能）"""
+    env = os.environ.get(GALLERY_DIR_ENV)
+    if env:
+        return Path(env).expanduser()
+    return DEFAULT_GALLERY_DIR
+
+
+def load_index(gallery_dir: Path) -> dict:
+    """index.json を読み込む。不在・破損時はストア内のサイドカーから再構築する"""
+    index_path = gallery_dir / "index.json"
+    if index_path.exists():
+        try:
+            index = json.loads(index_path.read_text(encoding="utf-8"))
+            if isinstance(index, dict) and isinstance(index.get("entries"), list):
+                return index
+        except (json.JSONDecodeError, OSError):
+            print("[Warning] index.json が破損しているため再構築します")
+
+    # サイドカーJSONから再構築
+    entries = []
+    images_dir = gallery_dir / "images"
+    if images_dir.exists():
+        for sidecar in sorted(images_dir.glob("*.json")):
+            image_name = sidecar.name[: -len(".json")]
+            if not (images_dir / image_name).exists():
+                continue
+            try:
+                meta = json.loads(sidecar.read_text(encoding="utf-8"))
+            except (json.JSONDecodeError, OSError):
+                continue
+            entries.append({**meta, "file": f"images/{image_name}"})
+        entries.sort(key=lambda e: e.get("timestamp", ""))
+    return {"entries": entries}
+
+
+def store_in_gallery(image_path: Path, metadata: dict) -> Path:
+    """画像とメタデータをギャラリーストアへコピーし index.json に追記する"""
+    gallery_dir = get_gallery_dir()
+    images_dir = gallery_dir / "images"
+    images_dir.mkdir(parents=True, exist_ok=True)
+
+    # 既存 index を先に読む（コピー後に読むと再構築時に自分自身を重複計上するため）
+    index = load_index(gallery_dir)
+
+    # 同名衝突時は連番サフィックスで一意化
+    dest = images_dir / image_path.name
+    counter = 1
+    while dest.exists():
+        dest = images_dir / f"{image_path.stem}_{counter}{image_path.suffix}"
+        counter += 1
+
+    shutil.copy2(image_path, dest)
+    sidecar_dest = images_dir / (dest.name + ".json")
+    sidecar_dest.write_text(
+        json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    # index.json へ追記
+    entry = {
+        **metadata,
+        "file": f"images/{dest.name}",
+        "project_dir": str(Path.cwd()),
+    }
+    index["entries"].append(entry)
+    index_path = gallery_dir / "index.json"
+    index_path.write_text(
+        json.dumps(index, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    return dest
 
 
 def build_metadata(
@@ -259,6 +339,13 @@ def generate_image(
                 mime_type=mime_type,
             )
             sidecar_path = save_metadata(output_path, metadata)
+
+            # ギャラリーストアへ蓄積（失敗しても生成自体は成功扱い）
+            try:
+                stored_path = store_in_gallery(output_path, metadata)
+                print(f"[Info] ギャラリーへ蓄積しました: {stored_path}")
+            except Exception as e:
+                print(f"[Warning] ギャラリーへの蓄積に失敗しました: {e}")
 
             print(f"[Success] 画像を保存しました: {output_path}")
             print(f"[Info] メタデータを保存しました: {sidecar_path}")

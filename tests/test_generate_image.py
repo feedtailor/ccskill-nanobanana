@@ -18,16 +18,26 @@ from generate_image import (
     generate_image,
     parse_args,
     get_output_path,
+    get_gallery_dir,
+    load_index,
+    store_in_gallery,
     resolve_model,
     validate_resolution,
     DEFAULT_MODEL,
     DEFAULT_ASPECT_RATIO,
     DEFAULT_OUTPUT_DIR,
+    GALLERY_DIR_ENV,
     MIME_TO_EXT,
     MODEL_ALIASES,
     MODEL_RESOLUTIONS,
     MODEL_DEFAULT_RESOLUTION,
 )
+
+
+@pytest.fixture(autouse=True)
+def _isolate_gallery(tmp_path, monkeypatch):
+    """テストが実ユーザのギャラリーストアに触れないよう隔離する"""
+    monkeypatch.setenv(GALLERY_DIR_ENV, str(tmp_path / "gallery"))
 
 
 class TestParseArgs:
@@ -528,6 +538,166 @@ class TestMetadataSidecar:
             meta = json.loads(Path(result + ".json").read_text(encoding="utf-8"))
             assert meta["model"] == "gemini-3.1-flash-image"
             assert meta["model_alias"] == "gemini-3.1-flash-image"
+
+
+def _mock_response_writing_file(mock_genai, mime_type="image/png"):
+    """image.save が実際にファイルを書き込むモックレスポンスを構築する"""
+    mock_client = Mock()
+    mock_genai.Client.return_value = mock_client
+
+    mock_image = Mock()
+    mock_image.save.side_effect = lambda p: Path(p).write_bytes(b"fake-image-data")
+
+    mock_inline_data = Mock()
+    mock_inline_data.mime_type = mime_type
+
+    mock_part = Mock()
+    mock_part.text = None
+    mock_part.inline_data = mock_inline_data
+    mock_part.as_image.return_value = mock_image
+
+    mock_response = Mock()
+    mock_response.parts = [mock_part]
+    mock_client.models.generate_content.return_value = mock_response
+    return mock_client
+
+
+class TestGalleryDir:
+    """ギャラリーストアのパス解決テスト (issue 009)"""
+
+    def test_default_gallery_dir(self, monkeypatch):
+        """デフォルトは ~/.ccskill-nanobanana/gallery"""
+        monkeypatch.delenv(GALLERY_DIR_ENV, raising=False)
+        assert get_gallery_dir() == Path.home() / ".ccskill-nanobanana" / "gallery"
+
+    def test_env_override(self, monkeypatch):
+        """環境変数でストアのパスを変更できる"""
+        monkeypatch.setenv(GALLERY_DIR_ENV, "/custom/path/gallery")
+        assert get_gallery_dir() == Path("/custom/path/gallery")
+
+
+class TestStoreInGallery:
+    """ギャラリーストア蓄積のテスト (issue 009)"""
+
+    def _make_image(self, tmpdir: Path, name: str = "20260702_120000.png") -> Path:
+        image_path = tmpdir / name
+        image_path.write_bytes(b"fake-image-data")
+        return image_path
+
+    def _meta(self, prompt="テスト") -> dict:
+        return {
+            "model": "gemini-3.1-flash-lite-image",
+            "model_alias": "lite",
+            "prompt": prompt,
+            "resolution": "1K",
+            "aspect_ratio": "16:9",
+            "reference_images": [],
+            "mime_type": "image/png",
+            "timestamp": "2026-07-02T12:00:00",
+        }
+
+    def test_image_and_sidecar_copied_to_store(self, tmp_path):
+        """画像とメタデータJSONがストアへコピーされる"""
+        image_path = self._make_image(tmp_path)
+        store_in_gallery(image_path, self._meta())
+
+        gallery = get_gallery_dir()
+        stored_image = gallery / "images" / image_path.name
+        assert stored_image.exists()
+        assert stored_image.read_bytes() == b"fake-image-data"
+        assert (gallery / "images" / (image_path.name + ".json")).exists()
+
+    def test_index_entry_appended(self, tmp_path):
+        """index.json にエントリが追記される"""
+        image_path = self._make_image(tmp_path)
+        store_in_gallery(image_path, self._meta("夕焼け"))
+
+        index = json.loads(
+            (get_gallery_dir() / "index.json").read_text(encoding="utf-8")
+        )
+        assert len(index["entries"]) == 1
+        entry = index["entries"][0]
+        assert entry["file"] == f"images/{image_path.name}"
+        assert entry["prompt"] == "夕焼け"
+        assert entry["model"] == "gemini-3.1-flash-lite-image"
+        assert "project_dir" in entry
+
+    def test_multiple_entries_accumulate(self, tmp_path):
+        """複数回の生成でエントリが蓄積される"""
+        img1 = self._make_image(tmp_path, "20260702_120000.png")
+        img2 = self._make_image(tmp_path, "20260702_120100.png")
+        store_in_gallery(img1, self._meta("1枚目"))
+        store_in_gallery(img2, self._meta("2枚目"))
+
+        index = json.loads(
+            (get_gallery_dir() / "index.json").read_text(encoding="utf-8")
+        )
+        assert len(index["entries"]) == 2
+
+    def test_name_collision_gets_unique_name(self, tmp_path):
+        """同名ファイルが既にストアにある場合は一意な名前で保存される"""
+        img = self._make_image(tmp_path)
+        store_in_gallery(img, self._meta())
+        store_in_gallery(img, self._meta())
+
+        index = json.loads(
+            (get_gallery_dir() / "index.json").read_text(encoding="utf-8")
+        )
+        assert len(index["entries"]) == 2
+        files = [e["file"] for e in index["entries"]]
+        assert len(set(files)) == 2  # 重複しない
+
+    def test_corrupt_index_rebuilt_from_sidecars(self, tmp_path):
+        """index.json 破損時はストア内のサイドカーから再構築される"""
+        img1 = self._make_image(tmp_path, "20260702_120000.png")
+        store_in_gallery(img1, self._meta("既存"))
+
+        # index.json を破壊
+        index_path = get_gallery_dir() / "index.json"
+        index_path.write_text("{ broken json", encoding="utf-8")
+
+        img2 = self._make_image(tmp_path, "20260702_120100.png")
+        store_in_gallery(img2, self._meta("新規"))
+
+        index = json.loads(index_path.read_text(encoding="utf-8"))
+        prompts = {e["prompt"] for e in index["entries"]}
+        assert prompts == {"既存", "新規"}
+
+
+class TestGenerateImageStoresGallery:
+    """generate_image がギャラリーへ蓄積するテスト (issue 009)"""
+
+    @patch("generate_image.genai")
+    def test_generation_stores_to_gallery(self, mock_genai):
+        """生成時にストアへ画像とindex.jsonエントリが蓄積される"""
+        _mock_response_writing_file(mock_genai)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = generate_image(prompt="蓄積テスト", output_dir=tmpdir)
+
+        assert result is not None
+        gallery = get_gallery_dir()
+        index = json.loads((gallery / "index.json").read_text(encoding="utf-8"))
+        assert len(index["entries"]) == 1
+        assert index["entries"][0]["prompt"] == "蓄積テスト"
+        stored = gallery / index["entries"][0]["file"]
+        assert stored.exists()
+
+    @patch("generate_image.genai")
+    def test_store_failure_does_not_break_generation(self, mock_genai, monkeypatch):
+        """ストアへの蓄積が失敗しても画像生成自体は成功として返る"""
+        _mock_response_writing_file(mock_genai)
+
+        def _raise(*args, **kwargs):
+            raise OSError("store failed")
+
+        monkeypatch.setattr("generate_image.store_in_gallery", _raise)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = generate_image(prompt="テスト", output_dir=tmpdir)
+
+            assert result is not None
+            assert Path(result).exists()
 
 
 class TestGetOutputPathWithMimeType:
