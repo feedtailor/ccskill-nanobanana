@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Warm product-style isometric 3D illustration (intended use).\nScene: a cozy reading nook viewed from above-front isometric angle, floating on a white background with centered composition.\nSubject: a wooden chair with a cream cushion, a small side table with a cup of coffee and an open book, a tall arched window with soft light.\nKey details: potted fiddle-leaf fig plant on the left, a circular wool rug under the chair, warm muted palette (cream, sage green, soft terracotta), flat shading with gentle ambient occlusion.\nConstraints: no text, no watermark, no logos, no shadows beyond soft AO.",
+  "resolution": "1K",
+  "aspect_ratio": "1:1",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:20:38"
+}

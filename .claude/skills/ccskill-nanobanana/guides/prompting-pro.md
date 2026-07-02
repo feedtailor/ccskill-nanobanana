@@ -1,79 +1,6 @@
----
-name: nano-banana-pro
-description: |
-  Skill for image generation.
-  Uses Google Nano Banana Pro (Gemini 3 Pro Image) API to generate high-quality images.
-  Supports logos, infographics, illustrations, photorealistic images, and more.
----
+# Prompting Guide — Nano Banana Pro (gemini-3-pro-image)
 
-# Nano Banana Pro Image Generation Skill
-
-## Overview
-
-This skill uses the Google Nano Banana Pro API to generate images.
-Use this skill when users need image generation.
-
-## Prerequisites
-
-- Set the environment variable `CCSKILL_NANOBANANA_DIR` to the path of this skill's repository
-  ```bash
-  export CCSKILL_NANOBANANA_DIR="$HOME/projects/ccskill-nanobanana"
-  ```
-- The environment variable `GEMINI_API_KEY` must be set (or specified in `$CCSKILL_NANOBANANA_DIR/.env`)
-
-## Usage
-
-Generate images with the following command:
-
-```bash
-$CCSKILL_NANOBANANA_DIR/venv/bin/python $CCSKILL_NANOBANANA_DIR/generate_image.py "prompt"
-```
-
-### Options
-
-- `--resolution`: Resolution (1K, 2K, 4K) Default: 2K
-- `--aspect`: Aspect ratio (1:1, 16:9, 9:16, 4:3, etc.) Default: 16:9
-- `--output`: Output directory Default: ./generated_images
-- `--reference`: Reference image path (multiple allowed, up to 14)
-
-### Examples
-
-Basic image generation:
-```bash
-$CCSKILL_NANOBANANA_DIR/venv/bin/python $CCSKILL_NANOBANANA_DIR/generate_image.py "a cat playing piano in watercolor style"
-```
-
-High-resolution wide image:
-```bash
-$CCSKILL_NANOBANANA_DIR/venv/bin/python $CCSKILL_NANOBANANA_DIR/generate_image.py "sunset coastline" --resolution 4K --aspect 16:9
-```
-
-Output to specific directory:
-```bash
-$CCSKILL_NANOBANANA_DIR/venv/bin/python $CCSKILL_NANOBANANA_DIR/generate_image.py "logo design" --output ./assets/images
-```
-
-### Reference Image Editing
-
-Edit or modify existing images by providing reference images:
-
-```bash
-# Change background
-$CCSKILL_NANOBANANA_DIR/venv/bin/python $CCSKILL_NANOBANANA_DIR/generate_image.py "change background to sunset" --reference ./original.png
-
-# Use multiple reference images (pose, style, etc.)
-$CCSKILL_NANOBANANA_DIR/venv/bin/python $CCSKILL_NANOBANANA_DIR/generate_image.py "draw this person in this pose" --reference ./person.png --reference ./pose.png
-```
-
-Reference image use cases:
-- Partial image editing (background change, color adjustment, etc.)
-- Style transfer (apply style from another image)
-- Character consistency (same person in different scenes)
-- Image compositing
-
-## Prompting Guide
-
-### Quick Reference
+## Quick Reference
 
 > Source: [7 tips to get the most out of Nano Banana Pro](https://blog.google/products/gemini/prompting-tips-nano-banana-pro/) - Google Official Blog
 
@@ -92,12 +19,12 @@ For professional results, include more specific instructions:
 - **Camera & Lighting**: Direct the shot like a cinematographer (e.g., "low-angle shot with shallow depth of field (f/1.8)", "golden hour backlight casting long shadows")
 - **Text Integration**: Clearly specify text appearance and placement (e.g., "place the headline 'URBAN EXPLORER' at the top in bold, white, sans-serif font")
 
-### Comprehensive Guide
+## Comprehensive Guide
 
 > Source: Guillaume Vernade, Gemini Developer Advocate, Google DeepMind
 > - [X/Twitter Thread](https://x.com/GoogleAIStudio/status/1994480371061469306)
 
-#### The Golden Rules of Prompting
+### The Golden Rules of Prompting
 
 Nano-Banana Pro is a "Thinking" model. It doesn't just match keywords; it understands intent, physics, and composition. To get the best results, stop using "tag soups" (e.g., dog, park, 4k, realistic) and start acting like a Creative Director.
 
@@ -127,7 +54,7 @@ Because the model "thinks," giving it context helps it make logical artistic dec
 
 Example: "Create an image of a sandwich for a Brazilian high-end gourmet cookbook." (The model will infer professional plating, shallow depth of field, and perfect lighting).
 
-#### Text Rendering, Infographics & Visual Synthesis
+### Text Rendering, Infographics & Visual Synthesis
 
 Nano-Banana Pro has SOTA capabilities for rendering legible, stylized text and synthesizing complex information into visual formats.
 
@@ -159,7 +86,7 @@ Whiteboard Summary (Educational):
 "Summarize the concept of 'Transformer Neural Network Architecture' as a hand-drawn whiteboard diagram suitable for a university lecture. Use different colored markers for the Encoder and Decoder blocks, and include legible labels for 'Self-Attention' and 'Feed Forward'."
 ```
 
-#### Character Consistency & Viral Thumbnails
+### Character Consistency & Viral Thumbnails
 
 Nano-Banana Pro supports up to 14 reference images (6 with high fidelity). This allows for "Identity Locking"—placing a specific person or character into new scenarios without facial distortion.
 
@@ -187,7 +114,7 @@ Brand Asset Generation:
 "Create 9 stunning fashion shots as if they're from an award-winning fashion editorial. Use this reference as the brand style but add nuance and variety to the range so they convey a professional design touch. Please generate nine images, one at a time."
 ```
 
-#### Advanced Editing, Restoration & Colorization
+### Advanced Editing, Restoration & Colorization
 
 The model excels at complex edits via conversational prompting. This includes "In-painting" (removing/adding objects), "Restoration" (fixing old photos), "Colorization" (Manga/B&W photos), and "Style Swapping."
 
@@ -220,7 +147,7 @@ Lighting/Seasonal Control:
 "Turn this scene into winter time. Keep the house architecture exactly the same, but add snow to the roof and yard, and change the lighting to a cold, overcast afternoon."
 ```
 
-#### Dimensional Translation (2D to 3D)
+### Dimensional Translation (2D to 3D)
 
 A powerful new capability is translating 2D schematics into 3D visualizations, or vice versa. This is ideal for interior designers, architects, and meme creators.
 
@@ -236,7 +163,7 @@ A powerful new capability is translating 2D schematics into 3D visualizations, o
 "Turn the 'This is Fine' dog meme into a photorealistic 3D render. Keep the composition identical but make the dog look like a plush toy and the fire look like realistic flames."
 ```
 
-#### One-Shot Storyboarding & Concept Art
+### One-Shot Storyboarding & Concept Art
 
 You can generate sequential art or storyboards without a grid, ensuring a cohesive narrative flow in a single session. This is also popular for "Movie Concept Art" (e.g., fake leaks of upcoming films).
 
@@ -245,7 +172,7 @@ You can generate sequential art or storyboards without a grid, ensuring a cohesi
 "Create an addictively intriguing 9-part story with 9 images featuring a woman and man in an award-winning luxury luggage commercial. The story should have emotional highs and lows, ending on an elegant shot of the woman with the logo. The identity of the woman and man and their attire must stay consistent throughout but they can and should be seen from different angles and distances. Please generate images one at a time. Make sure every image is in a 16:9 landscape format."
 ```
 
-#### Structural Control & Layout Guidance
+### Structural Control & Layout Guidance
 
 Input images aren't limited to character references or subjects to edit. You can use them to strictly control the composition and layout of the final output. This is a game-changer for designers who need to turn a napkin sketch, a wireframe, or a specific grid layout into a polished asset.
 
@@ -278,21 +205,9 @@ Sprites:
 (Tip: You can then extract each cell and make a gif)
 ```
 
-### Current Limitations
+## Current Limitations
 
 - Small text, fine details, and accurate spelling may not be perfect
 - Always verify factual accuracy of diagrams and infographics
 - Multilingual text generation may have grammatical errors or lack cultural nuance
 - Advanced edits like compositing or lighting changes may produce unnatural artifacts
-
-## Output
-
-- Images are saved to the specified directory (default: `./generated_images`)
-- Filename format is timestamp (e.g., `20251130_153045.png`, `20251130_153045.jpg`)
-- File extension is automatically determined based on the API response format (PNG/JPEG/WebP)
-
-## Notes
-
-- The environment variable `GEMINI_API_KEY` must be set
-- Nano Banana Pro is a paid API, so charges will apply
-- Generated images include SynthID watermark

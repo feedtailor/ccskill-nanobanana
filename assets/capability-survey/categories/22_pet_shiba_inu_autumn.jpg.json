@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Pet portrait photography (intended use).\nScene: a Japanese autumn park with soft warm afternoon light, fallen red maple leaves on the ground, golden trees in blurred bokeh background.\nSubject: a Shiba Inu dog sitting, looking slightly off-camera with a gentle relaxed expression.\nKey details: photorealistic; fine fur detail in honey-tan and white, alert triangular ears, warm brown eyes, mouth slightly open in a relaxed smile; shallow depth of field; eye-level composition; catch-light in the eyes.\nConstraints: no other animals, no humans, no text, no watermark, no collar tags with writing.",
+  "resolution": "1K",
+  "aspect_ratio": "1:1",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:23:57"
+}

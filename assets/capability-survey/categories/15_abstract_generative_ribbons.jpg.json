@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Gallery-quality generative abstract artwork (intended use).\nScene: a deep midnight indigo void space with subtle volumetric atmosphere.\nSubject: flowing organic ribbons of color suspended mid-motion, suggesting liquid mercury caught in time.\nKey details: ribbons in graduated coral, soft peach, lavender, with a single thread of warm gold; smooth volumetric lighting, specular highlights catching on ribbon surfaces, extremely high-detail surface micro-texture, dreamlike quality, subtle depth of field, balanced weight, centered composition.\nConstraints: no text, no figures, no recognizable objects, no watermark, no logos.",
+  "resolution": "1K",
+  "aspect_ratio": "1:1",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:22:31"
+}

@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Editorial portrait photograph for a Japanese lifestyle magazine (Kinfolk / IMA / & Premium look). Vertical 3:2 portrait composition.\n\nSubject: a Japanese woman in her late twenties, head-and-upper-chest crop slightly off-center to the right of frame, gaze cast softly past the camera into middle distance, lips relaxed and barely parted, no posed smile, natural breath. Individual hair strands visible at the edges with subtle flyaways; medium-length dark brown hair with natural movement, not styled stiff.\n\nScene: a quiet warm beige room in late morning, a large soft north-facing window just out of frame to the right backlighting her hair into a delicate rim, a subtle silver reflector bouncing light back onto her left cheek; warm cream wall and a barely-visible woven curtain in defocused background, gentle creamy bokeh.\n\nPhotographic specifics: 85mm portrait lens look, f/1.8 aperture, eyes tack-sharp with a clear catchlight in the right eye, shallow depth of field, color temperature around 4500K, low-contrast editorial color grade with warm highlights and slightly desaturated shadows, fine natural film grain.\n\nSkin and texture: natural pore detail and faint downy facial hair visible, subtle uneven undertones, no skin smoothing, no AI-style sheen, no plasticky highlights, no perfect symmetry; minimal natural makeup, soft matte lipstick.\n\nWardrobe: cream chunky knit wool sweater with visible yarn texture and slight pilling.\n\nConstraints: no watermark, no extra text, no logos, no heavy retouching, no oversaturated colors, no studio backdrop, no fake bokeh halos.",
+  "resolution": "1K",
+  "aspect_ratio": "2:3",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:20:26"
+}

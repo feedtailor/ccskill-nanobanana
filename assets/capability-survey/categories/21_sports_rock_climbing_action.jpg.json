@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Sports action photography (intended use).\nScene: a steep overhanging granite wall at sunset, sunset golden-orange light raking across the textured rock, valley below in soft bokeh.\nSubject: a male rock climber caught mid-move reaching for the next hold, full body visible in powerful dynamic stance, sharp focus on the climber.\nKey details: photorealistic; chalk-dusted hands, red climbing shoes, a green tank top; body muscles engaged; light catching the chalk cloud; shallow depth of field blurring the distant landscape; peak-action moment captured.\nConstraints: no other climbers, no text, no watermark, no logos.",
+  "resolution": "1K",
+  "aspect_ratio": "2:3",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:23:53"
+}

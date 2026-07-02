@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Traditional Japanese 4-koma manga strip (intended use).\nScene: vertical layout with 4 equal-size panels stacked top-to-bottom, clean black ink linework on white, each panel bordered with a solid black rectangle.\nSubject: a young female programmer character, consistent across all 4 panels (same short bob hair, same round glasses, same gray hoodie).\nKey details: above panel 1 a bold Japanese gothic title exactly \"プログラマあるある\"; Panel 1 — she stares at a laptop, speech bubble exactly \"なぜか動いた…!\"; Panel 2 — same character with a thoughtful hand-on-chin pose, speech bubble exactly \"なぜ動くんだろう?\"; Panel 3 — she types on the laptop, speech bubble exactly \"ちょっと整理しよう\"; Panel 4 — she stares at the broken laptop with a deadpan face, speech bubble exactly \"なぜ動かない…!?\"; soft screentone on backgrounds; tiny attribution bottom-right exactly \"ccskill gptimage\".\nConstraints: render every Japanese string verbatim, no extra characters; no watermark outside the attribution; same character appearance in every panel.",
+  "resolution": "1K",
+  "aspect_ratio": "2:3",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:22:20"
+}

@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Editorial magazine Japanese tategaki poster (intended use).\nScene: vertical canvas with deep indigo #0e1a3a background and very subtle paper-grain texture, generous negative space.\nSubject: a single tategaki (vertical) Japanese title column set from top-right to bottom.\nKey details: main title exactly \"未来は描かれるものではない、計画されるものだ。\" rendered as a single vertical right-to-left column in elegant Japanese serif (Mincho-like), warm ivory white, 60-72pt; punctuation (、 。) rotated appropriately for vertical reading; to the left of the title, a smaller horizontal English subtitle exactly \"The future is not drawn, it is planned.\" in thin sans-serif, 14pt, ivory; a thin gold horizontal rule above and below the English subtitle; bottom-right tiny attribution exactly \"ccskill-gptimage / 2026\" in 10pt soft gold sans-serif.\nConstraints: every text string rendered verbatim with every character and punctuation mark preserved; no watermark; no other text anywhere.",
+  "resolution": "1K",
+  "aspect_ratio": "2:3",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:22:26"
+}

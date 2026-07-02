@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Tech architecture documentation diagram (intended use).\nScene: a clean light-gray background with generous spacing.\nSubject: a microservices architecture flowchart.\nKey details: centered top rounded-rectangle labeled exactly \"API Gateway\" in deep blue; three downward arrows fan out to three rounded-rectangles labeled exactly \"Auth Service\", \"Order Service\", \"Payment Service\" in teal; each service connects downward to a database cylinder labeled exactly \"auth_db\", \"orders_db\", \"payments_db\"; on the right, a separate rounded-rectangle labeled exactly \"Message Queue (Kafka)\" connected from each service by dotted arrows; SVG-style flat shapes, sharp sans-serif typography, no shadows.\nConstraints: render labels verbatim, no other text, no watermark, no logos.",
+  "resolution": "1K",
+  "aspect_ratio": "1:1",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:21:36"
+}
