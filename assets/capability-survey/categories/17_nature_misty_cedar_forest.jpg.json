@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Cinematic landscape photography (intended use, National Geographic caliber).\nScene: a primeval forest interior at dawn with drifting fog.\nSubject: tall ancient cedar trunks rising into mist.\nKey details: photorealistic rendering, beams of soft golden god-rays piercing through the canopy, lush ferns and moss-covered stones beside a tiny stream in the foreground, cool blue-green palette with warm light shafts, hyper-detailed bark texture, sharp focus throughout.\nConstraints: no figures, no trails, no structures, no text, no watermark.",
+  "resolution": "1K",
+  "aspect_ratio": "3:2",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:23:09"
+}

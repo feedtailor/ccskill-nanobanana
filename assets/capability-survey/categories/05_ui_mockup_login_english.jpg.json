@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Realistic SaaS login UI mockup (intended use, as if shipped).\nScene: a clean off-white background with a very subtle top-to-bottom gradient.\nSubject: a centered rounded card (24px corner radius) containing the login form.\nKey details: exact headline \"Welcome back\" in 32pt bold sans-serif dark charcoal centered at the top of the card; subtitle \"Sign in to your workspace\" in 14pt medium gray; below, an \"Email\" input field and a \"Password\" input field with an eye icon; a small \"Forgot password?\" link in soft blue; a full-width primary \"Sign in\" button in deep navy with white 16pt bold sans-serif text; below the card a subtle \"Don't have an account? Sign up\" helper link. 8px input corner radius, pixel-perfect rendering, system sans-serif like Inter.\nConstraints: no watermark, no extra UI elements, no icons on the sides, no logos.",
+  "resolution": "1K",
+  "aspect_ratio": "2:3",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:20:41"
+}

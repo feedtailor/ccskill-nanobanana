@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "One pitch-deck-style infographic slide (intended use, board deck quality).\nScene: very light gray background with generous padding, single-slide layout.\nSubject: a vertical bar chart comparing 4 quarters of revenue.\nKey details: headline exactly \"FY2026 Quarterly Revenue\" in bold 40pt sans-serif (Inter-like), dark navy, centered at the top; subtitle exactly \"Unit: million yen\" in 14pt medium gray below; a vertical bar chart with 4 bars labeled \"Q1\", \"Q2\", \"Q3\", \"Q4\" along the x-axis, values \"12\", \"18\", \"27\", \"35\" rendered above each bar in 18pt bold; bars in graduated teal-to-deep-blue with subtle drop shadow; y-axis with gridlines at 0, 10, 20, 30, 40; right side: a small coral annotation arrow with exact text \"+192% YoY\" in 16pt bold coral; clean data hierarchy, polished spacing.\nConstraints: render every text string above verbatim, no extra characters; no clip art, no stock photography, no gradients beyond the bar color ramp, no decorative elements, no watermark, no logos.",
+  "resolution": "1K",
+  "aspect_ratio": "2:3",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:21:33"
+}

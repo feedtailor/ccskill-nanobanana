@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "High-end automotive photography (intended use).\nScene: a cobblestone alleyway at golden hour, worn brick walls on both sides, soft warm sun raking from the left casting long shadows.\nSubject: a vintage cafe-racer motorcycle parked in the center, photorealistic.\nKey details: matte deep British-Racing-Green paint, brown leather seat, polished chrome exhaust, spoke wheels; a small wooden crate beside the bike with an old leather helmet on top; shallow depth of field with background bokeh; cinematic composition.\nConstraints: no people, no text, no brand logos on the bike, no watermark.",
+  "resolution": "1K",
+  "aspect_ratio": "3:2",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:23:21"
+}

@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "A genuine children's crayon-and-marker doodle photographed from above (intended use, keepsake photo).\nScene: a sheet of slightly crumpled white paper with subtle wrinkles and faint pencil shadow marks, photographed top-down.\nSubject: the child's drawing occupying most of the paper.\nKey details: a cheerful family of three holding hands in front of a triangular-roof house — mom in pink dress, dad in blue, child in red; a bright yellow sun with rays in the upper-left corner; two fluffy white clouds; two simple flowers with round centers; a smiling cat on the right; wobbly imperfect child-like lines, vibrant uneven crayon textures, mixed crayon and felt-tip marker strokes.\nConstraints: no text on the drawing, no adult-style lettering, no signature, no watermark.",
+  "resolution": "1K",
+  "aspect_ratio": "1:1",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:24:43"
+}

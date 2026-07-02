@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Traditional East-Asian watercolor landscape (intended use).\nScene: multiple receding mountain silhouettes at dawn, a small calm reflective lake in the foreground.\nSubject: the layered mountains themselves, with gradations in blue-gray value from deep close to pale far.\nKey details: soft pink-orange sky, visible paper grain texture, generous wet-on-wet bleeding, loose confident brush strokes, classical East Asian composition balance.\nConstraints: no figures, no text, no watermark, no seal.",
+  "resolution": "1K",
+  "aspect_ratio": "3:2",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:20:35"
+}

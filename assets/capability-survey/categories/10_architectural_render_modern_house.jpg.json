@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Architectural visualization exterior render (intended use).\nScene: golden-hour outdoor setting, sky in peach-to-pale-blue gradient, warm low sun raking from the right casting long soft shadows.\nSubject: a modern minimalist two-story house, photorealistic architectural render.\nKey details: clean exposed concrete and warm wood facade, floor-to-ceiling glazing revealing softly lit interior, flat roof with subtle overhang, integrated garage on the left, a thin reflection pool along the front, low manicured grass, a single mature olive tree, smooth concrete path in the foreground, sharp material rendering.\nConstraints: no people, no cars, no watermark, no extra text, no logos.",
+  "resolution": "1K",
+  "aspect_ratio": "3:2",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:21:44"
+}

@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Traditional Japanese sumi-e ink wash painting (intended use).\nScene: aged rice paper surface with visible texture and subtle ink bleed, abundant negative space.\nSubject: a solitary heron standing in shallow water amid a few delicate reeds, looking down.\nKey details: bold confident brush strokes for the heron's body in deep black ink, soft gray washes for water reflection and distant mist, ink gradation from rich dark to pale wash; a single small red hanko seal in the lower-right corner; minimalist classical East Asian composition.\nConstraints: no modern elements, no English text, no watermark, only the one hanko seal.",
+  "resolution": "1K",
+  "aspect_ratio": "3:2",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:24:08"
+}

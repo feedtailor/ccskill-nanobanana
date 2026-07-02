@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "ND-filter long-exposure seascape photography (intended use).\nScene: a volcanic black-rock coastline at dawn, distant sea stacks fading into mist.\nSubject: the jagged rocks and silk-smooth motion-blurred waves, with a single weathered cypress tree silhouetted on a cliff edge on the right.\nKey details: photorealistic rendering, crashing turquoise waves frozen in silk-smooth long-exposure motion, soft pastel sunrise sky in pink-orange-violet gradient, hyper-real rock texture, fine water spray detail, professional landscape composition.\nConstraints: no figures, no boats, no text, no watermark.",
+  "resolution": "1K",
+  "aspect_ratio": "3:2",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:23:13"
+}

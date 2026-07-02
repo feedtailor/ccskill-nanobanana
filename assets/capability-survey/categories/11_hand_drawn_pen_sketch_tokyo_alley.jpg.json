@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Urban-sketcher travel-journal illustration (intended use).\nScene: a narrow Tokyo back alley at dusk, deliberate watercolor bleed at the edges, visible paper grain.\nSubject: the alley view with a small izakaya on the right.\nKey details: confident black ink pen lines with pressure variation, light watercolor wash in warm sepia and muted teal accents, red lanterns above the izakaya, a bicycle leaning against a wall, overhead tangled power lines, a softly glowing vending machine on the left, loose cross-hatching for shadows.\nConstraints: no caption text, no watermark, no signature, no logos.",
+  "resolution": "1K",
+  "aspect_ratio": "1:1",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:22:15"
+}

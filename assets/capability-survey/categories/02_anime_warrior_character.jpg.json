@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Anime character illustration (intended use).\nScene: a misty mountain backdrop, soft falling cherry-blossom petals in foreground, plain atmospheric background.\nSubject: a young female warrior standing three-quarter view, looking forward with a calm confident expression, holding a sheathed katana at her side.\nKey details: long silver hair in a high ponytail, dark navy traditional Japanese armor with subtle gold trim, cel-shaded with clean ink linework, flat color shading with limited gradients, soft pink petals drifting across the frame.\nConstraints: no watermark, no extra text, no logos.",
+  "resolution": "1K",
+  "aspect_ratio": "1:1",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:20:30"
+}

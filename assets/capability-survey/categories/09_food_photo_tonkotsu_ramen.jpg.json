@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Photorealistic food photography (intended use, editorial food magazine).\nScene: a dark wooden table with subtle wood grain, soft warm natural light from upper-left, gentle steam rising.\nSubject: overhead shot of a bowl of tonkotsu ramen.\nKey details: rich creamy white broth, curly noodles, two slices of chashu pork, a soft-boiled egg cut in half showing orange yolk, green scallions, half a nori sheet, sprinkle of black sesame, a small mound of finely chopped white onion; chopsticks resting on a ceramic chopstick rest beside the bowl; a small dish of red pickled ginger; photorealistic, shallow depth of field softening the bowl edges.\nConstraints: no watermark, no extra text, no logos, no cutlery other than the described chopsticks.",
+  "resolution": "1K",
+  "aspect_ratio": "1:1",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:21:41"
+}

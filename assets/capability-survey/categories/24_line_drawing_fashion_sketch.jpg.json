@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.1-flash-lite-image",
+  "model_alias": "lite",
+  "prompt": "Fashion technical line illustration (intended use).\nScene: pure white background, plenty of negative space, centered composition.\nSubject: a young woman in a flowing dress mid-step, three-quarter angle.\nKey details: single-weight clean confident black ink lines, no shading, no fill, continuous-line feel; hair flowing, dress hem catching air, relaxed hands; elegant outlines only.\nConstraints: no color, no shading, no signature, no text, no watermark.",
+  "resolution": "1K",
+  "aspect_ratio": "1:1",
+  "reference_images": [],
+  "mime_type": "image/jpeg",
+  "timestamp": "2026-07-02T22:24:04"
+}
