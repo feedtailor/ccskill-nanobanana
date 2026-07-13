@@ -61,8 +61,10 @@ echo 'GEMINI_API_KEY=your-api-key-here' > .env
 
 モデル選定・プロンプト作成・コマンド実行は Claude が行います。
 
-### コマンドで作る
-ターミナルからワンライナーで使用することもできます。
+
+## 技術情報
+### ccskill-nanobanana コマンド
+ターミナルからワンライナーで以下のように使用することも可能です。
 
 ```bash
 # 標準（Lite）で生成
@@ -75,7 +77,7 @@ ccskill-nanobanana generate "夕焼けの海岸線" --model pro --resolution 4K 
 ccskill-nanobanana generate "背景を夕焼けに変える" --reference ./original.png
 ```
 
-### オプション
+オプション一覧は以下の通りです。
 
 | オプション | 内容 | 既定値 |
 |---|---|---|
@@ -84,7 +86,7 @@ ccskill-nanobanana generate "背景を夕焼けに変える" --reference ./origi
 | `--aspect` | 縦横比（例 `16:9`, `1:1`） | `16:9` |
 | `--reference` | 参照する画像（最大14枚） | なし |
 
-### モデル比較
+### 画像生成モデル比較
 
 | | Lite（デフォルト） | Pro |
 |---|---|---|
@@ -93,16 +95,10 @@ ccskill-nanobanana generate "背景を夕焼けに変える" --reference ./origi
 | 解像度 | 1K | 1K / 2K / 4K |
 | 得意分野 | 日常的な画像、高速な反復 | 高密度テキスト、インフォグラフィック、2K/4K |
 
-## 生成画像をギャラリーで振り返る
-生成した画像はプロジェクトを問わず `~/.ccskill-nanobanana/gallery/` にファイルとして蓄積されます（`CCSKILL_NANOBANANA_GALLERY_DIR` で変更可）。
+## 生成画像の保存とギャラリー
+生成した画像は `~/.ccskill-nanobanana/gallery/` にも蓄積されます。Webアプリの [ccskill-gallery](https://github.com/feedtailor/ccskill-gallery) を使って以下のようにブラウザで生成画像を振り返ることができます。詳しくは [ccskill-gallery](https://github.com/feedtailor/ccskill-gallery) をご覧ください。
 
-```bash
-ccskill-nanobanana browse
-```
-
-[ccskill-gallery](https://github.com/feedtailor/ccskill-gallery) を導入していれば、`browse` はそちらを起動します。ccskill-omniflash や ccskill-gptimage の生成物もまとめて振り返れる横断ビューアです。`--port` `--bind` `--no-open` はそのまま渡されます（リモート開発時は `ccskill-nanobanana browse --bind 0.0.0.0` で別マシンのブラウザから閲覧できます）。
-
-未導入の場合、`browse` はビューアの代わりに保存先のパスと導入方法を案内します。ファイル自体はいつでも残っているのでご安心下さい。
+![ccskill-gallery で複数スキル横断の生成画像を一覧表示している様子](assets/ccskill-gallery/browse.png)
 
 ## 生成情報JSONファイル
 生成した画像と同一フォルダに以下のようなJSONを出力します。
