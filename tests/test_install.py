@@ -37,14 +37,22 @@ def _run_install(home: Path, *args: str) -> subprocess.CompletedProcess:
     )
 
 
-def _run_dispatcher(home: Path, *args: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+def _run_dispatcher(
+    home: Path,
+    *args: str,
+    cwd: Path | None = None,
+    env_overrides: dict | None = None,
+) -> subprocess.CompletedProcess:
     """インストール済み symlink 経由でディスパッチャを実行する"""
     link = home / ".local/bin/ccskill-nanobanana"
+    env = _env(home)
+    if env_overrides:
+        env.update(env_overrides)
     return subprocess.run(
         [str(link), *args],
         capture_output=True,
         text=True,
-        env=_env(home),
+        env=env,
         cwd=cwd or home,
         timeout=120,
     )
@@ -177,27 +185,47 @@ class TestDispatcher:
         assert "--model" in proc.stdout
 
 
-class TestBrowseSync:
-    def test_browse_sync_only_deploys_webapp(self, installed_home):
-        """browse --sync-only でギャラリーへWebアプリ一式が配備される"""
-        proc = _run_dispatcher(installed_home, "browse", "--sync-only")
+class TestBrowseDelegation:
+    """browse は内蔵ビューアを持たず、ccskill-gallery が導入済みなら委譲し、
+    未導入なら案内して exit 0 する(issue 013: 内蔵ギャラリー撤去)"""
+
+    @staticmethod
+    def _make_stub_gallery(tmp_path: Path) -> tuple[Path, Path]:
+        """ccskill-gallery のスタブ実行ファイルを作り、呼び出し引数をログに記録させる"""
+        stub_dir = tmp_path / "stub_bin"
+        stub_dir.mkdir()
+        log_file = tmp_path / "gallery_call.log"
+        stub = stub_dir / "ccskill-gallery"
+        stub.write_text(f'#!/bin/bash\necho "$@" > "{log_file}"\nexit 0\n')
+        stub.chmod(0o755)
+        return stub_dir, log_file
+
+    def test_browse_delegates_when_ccskill_gallery_available(self, installed_home, tmp_path):
+        stub_dir, log_file = self._make_stub_gallery(tmp_path)
+        env_overrides = {"PATH": f"{stub_dir}:{os.environ.get('PATH', '')}"}
+
+        proc = _run_dispatcher(
+            installed_home, "browse", "--port", "9000", "--no-open",
+            env_overrides=env_overrides,
+        )
+
         assert proc.returncode == 0, f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
-        gallery = installed_home / ".ccskill-nanobanana/gallery"
-        assert (gallery / "index.html").is_file()
-        assert (gallery / "app.css").is_file()
-        assert (gallery / "app.js").is_file()
-        assert (gallery / "index.json").is_file()
-        assert (gallery / "images").is_dir()
+        assert log_file.exists(), "ccskill-gallery が呼び出されていない"
+        assert log_file.read_text().strip() == "browse --port 9000 --no-open"
 
-    def test_browse_sync_keeps_existing_index(self, installed_home):
-        """既存の index.json は上書きされない"""
-        gallery = installed_home / ".ccskill-nanobanana/gallery"
-        gallery.mkdir(parents=True)
-        (gallery / "index.json").write_text('{"entries": [{"prompt": "existing"}]}')
+    def test_browse_shows_guidance_when_ccskill_gallery_missing(self, installed_home):
+        env_overrides = {"PATH": "/usr/bin:/bin"}
 
-        proc = _run_dispatcher(installed_home, "browse", "--sync-only")
-        assert proc.returncode == 0
-        assert "existing" in (gallery / "index.json").read_text()
+        proc = _run_dispatcher(installed_home, "browse", env_overrides=env_overrides)
+
+        assert proc.returncode == 0, f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+        assert "ccskill-gallery" in proc.stdout
+        assert "github.com" in proc.stdout.lower()
+        assert ".ccskill-nanobanana/gallery" in proc.stdout
+
+    def test_no_static_webapp_shipped(self):
+        """内蔵ビューア一式(browser/)は撤去済み"""
+        assert not (REPO_DIR / "browser").exists()
 
 
 class TestDoctor:

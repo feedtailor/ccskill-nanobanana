@@ -25,6 +25,7 @@ export CCSKILL_NANOBANANA_DIR
 GREEN='\033[0;32m'
 RED='\033[0;31m'
 YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
 NC='\033[0m'
 
 if [ -f "$CCSKILL_NANOBANANA_DIR/VERSION" ]; then
@@ -45,7 +46,7 @@ Usage: ccskill-nanobanana <command> [args...]
 Commands:
   generate <prompt> [options...]   Generate / edit an image (generate_image.py)
   browse [--port N] [--bind ADDR] [--no-open]
-                                   Browse all generated images in your browser
+                                   Browse generated images (via ccskill-gallery)
   doctor                           Diagnose environment (no secrets read)
   uninstall                        Remove symlinks (~/.local/bin, ~/.claude/skills)
   version                          Show version
@@ -78,78 +79,24 @@ cmd_generate() {
     exec "$PYTHON" "$CCSKILL_NANOBANANA_DIR/generate_image.py" "$@"
 }
 
-# browse: ギャラリーストアに Web アプリ一式を同期し、ローカル HTTP サーバで閲覧する。
-# アプリは html/css/js のみの静的構成。データは index.json を fetch して表示する。
+# browse: 内蔵ビューアは持たない。ccskill-gallery(横断ギャラリーWebアプリ)が
+# 導入済みならそちらへ委譲し、--port/--bind/--no-open はそのまま素通しする。
+# 未導入なら案内して exit 0(閲覧できないだけで、生成物は普通のファイルとして
+# $GALLERY_DIR に残っているため、これはエラーではない)。
 cmd_browse() {
-    local port=8765
-    local bind="127.0.0.1"
-    local sync_only=0
-    local no_open=0
-
-    while [ $# -gt 0 ]; do
-        case "$1" in
-            --port)
-                shift
-                port="$1"
-                ;;
-            --bind)
-                # リモート開発などで別マシンのブラウザから見る場合に指定
-                # (例: --bind 0.0.0.0)。デフォルトはローカル限定
-                shift
-                bind="$1"
-                ;;
-            --sync-only)
-                sync_only=1
-                ;;
-            --no-open)
-                no_open=1
-                ;;
-            *)
-                echo -e "${RED}Error: unknown browse option '$1'${NC}" >&2
-                exit 1
-                ;;
-        esac
-        shift
-    done
-
-    local app_src="$CCSKILL_NANOBANANA_DIR/browser"
-    if [ ! -f "$app_src/index.html" ]; then
-        echo -e "${RED}Error: browser app not found: $app_src${NC}" >&2
-        exit 1
+    if command -v ccskill-gallery > /dev/null 2>&1; then
+        exec ccskill-gallery browse "$@"
     fi
 
-    mkdir -p "$GALLERY_DIR/images"
-
-    # Web アプリ一式を同期(git pull 後も browse のたびに最新化される)
-    /bin/cp -f "$app_src/index.html" "$GALLERY_DIR/index.html"
-    /bin/cp -f "$app_src/app.css" "$GALLERY_DIR/app.css"
-    /bin/cp -f "$app_src/app.js" "$GALLERY_DIR/app.js"
-
-    # index.json が無ければ空マニフェストを用意(既存は上書きしない)
-    if [ ! -f "$GALLERY_DIR/index.json" ]; then
-        printf '{\n  "entries": []\n}\n' > "$GALLERY_DIR/index.json"
-    fi
-
-    echo -e "${GREEN}✓ Gallery synced: $GALLERY_DIR${NC}"
-
-    if [ "$sync_only" -eq 1 ]; then
-        exit 0
-    fi
-
-    _require_venv
-
-    local url="http://127.0.0.1:$port/"
+    echo "ccskill-gallery is not installed, so there is no viewer to open."
     echo ""
-    echo -e "Browse your generated images at: ${GREEN}$url${NC}"
-    echo "(Press Ctrl+C to stop)"
+    echo "Your generated images are still plain files on disk:"
+    echo -e "  ${GREEN}$GALLERY_DIR${NC}"
     echo ""
-
-    if [ "$no_open" -eq 0 ] && command -v open > /dev/null 2>&1; then
-        # サーバ起動を少し待ってからブラウザを開く
-        (sleep 1 && open "$url") &
-    fi
-
-    exec "$PYTHON" -m http.server "$port" --bind "$bind" --directory "$GALLERY_DIR"
+    echo "To browse them (and every other ccskill skill's output) in one place,"
+    echo "install ccskill-gallery:"
+    echo -e "  ${BLUE}https://github.com/feedtailor/ccskill-gallery${NC}"
+    exit 0
 }
 
 # doctor: 環境を診断する。

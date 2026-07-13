@@ -109,14 +109,16 @@ ccskill-nanobanana generate "この人物をこのポーズで描いて" --refer
 ## 生成画像のブラウズ
 
 ```bash
-ccskill-nanobanana browse            # http://127.0.0.1:8765/ でギャラリーを表示
+ccskill-nanobanana browse            # ccskill-gallery が導入済みならそちらへ委譲
 ccskill-nanobanana browse --port 9000
 ccskill-nanobanana browse --bind 0.0.0.0   # リモート開発時に別マシンから見る場合
 ```
 
-MidJourney 風のローカルギャラリー（静的 HTML/CSS/JS、DBなし）:
-サムネイル一覧、プロンプト/オプション付き詳細ビュー、キーボード移動、
-ダウンロード、コピーボタン（プロンプト / 再実行コマンド）。
+`browse` 自体はビューアを内蔵していない。
+[ccskill-gallery](https://github.com/feedtailor/ccskill-gallery) が導入済み
+なら起動する（ccskill-omniflash・ccskill-gptimageの生成物も横断して見られる
+ビューア）。`--port`/`--bind`/`--no-open` はそのまま渡す。未導入時はファイルの
+保存先を案内するのみで、ギャラリーストアへの蓄積自体は常に行われる。
 
 ## 姉妹スキル比較 (vs ccskill-gptimage)
 
