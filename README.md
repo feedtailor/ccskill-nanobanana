@@ -17,13 +17,14 @@ A Claude Code skill for image generation using Google Nano Banana.
 
 See the [examples gallery](docs/gallery.md).
 
-## Requirements
+## Setup
+### Requirements
 
 - **Python 3.10+**
 - **Gemini API key** — get one at [Google AI Studio](https://aistudio.google.com/apikey)
   > Note: Nano Banana models are paid APIs; billing setup is required.
 
-## Setup
+### Steps
 
 ```bash
 # 1. Clone
@@ -56,7 +57,6 @@ following are no longer needed afterward — remove them manually:
 - The `CCSKILL_NANOBANANA_DIR` export in your shell config
 
 ## Usage
-
 ### Ask Claude Code
 
 Just describe the image you want.
@@ -64,8 +64,6 @@ Just describe the image you want.
 > "Generate a hero image of a sunrise over Mt. Fuji"
 
 Claude picks the model, crafts the prompt, and runs the command for you.
-
-## Technical Details
 
 ### The ccskill-nanobanana command
 
@@ -86,14 +84,17 @@ Options:
 | `--aspect` | Aspect ratio | `16:9` | `1:1`, `16:9`, `9:16`, `4:3`, etc. |
 | `--reference` | Reference image(s), repeatable | none | image path (up to 14) |
 
-### Model Comparison
+## Updating
 
-| | Lite (default) | Pro |
-|---|---|---|
-| Model ID | `gemini-3.1-flash-lite-image` | `gemini-3-pro-image` |
-| Cost (approx.) | ~$0.034 / image | ~$0.134–$0.24 / image |
-| Resolution | 1K | 1K / 2K / 4K |
-| Best for | everyday images, fast iteration | dense text, infographics, 2K/4K |
+```bash
+cd /path/to/ccskill-nanobanana && git pull
+```
+
+## Uninstalling
+
+```bash
+ccskill-nanobanana uninstall
+```
 
 ## Gallery
 
@@ -104,6 +105,16 @@ like this. See [ccskill-gallery](https://github.com/feedtailor/ccskill-gallery)
 for details.
 
 ![ccskill-gallery showing generated images across multiple ccskill skills](assets/ccskill-gallery/browse.png)
+
+## Technical Details
+### Model Comparison
+
+| | Lite (default) | Pro |
+|---|---|---|
+| Model ID | `gemini-3.1-flash-lite-image` | `gemini-3-pro-image` |
+| Cost (approx.) | ~$0.034 / image | ~$0.134–$0.24 / image |
+| Resolution | 1K | 1K / 2K / 4K |
+| Best for | everyday images, fast iteration | dense text, infographics, 2K/4K |
 
 ## Generation Info JSON
 
@@ -122,25 +133,7 @@ A JSON file like this is saved next to each generated image:
 }
 ```
 
-## Updating
-
-```bash
-cd /path/to/ccskill-nanobanana && git pull
-```
-
-## Uninstalling
-
-```bash
-ccskill-nanobanana uninstall
-```
-
-## Testing
-
-```bash
-venv/bin/python -m pytest tests/ -v
-```
-
-## Troubleshooting
+### Troubleshooting
 
 Run `ccskill-nanobanana doctor` to check your environment.
 

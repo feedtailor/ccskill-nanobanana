@@ -16,13 +16,14 @@ Google Nano Banana を使った Claude Code 用の画像生成スキルです。
 ## 作例
 [作例集](docs/gallery.ja.md) を参照してください。
 
-## 必要環境
+## インストール
+### 必要環境
 
 - **Python 3.10 以上**
 - **Gemini API キー** — [Google AI Studio](https://aistudio.google.com/apikey) で取得
   > Nano Banana は有償APIのため、課金設定が必要です
 
-## インストール
+### 手順
 
 ```bash
 # 1. cloneで取得する
@@ -61,8 +62,6 @@ echo 'GEMINI_API_KEY=your-api-key-here' > .env
 
 モデル選定・プロンプト作成・コマンド実行は Claude が行います。
 
-
-## 技術情報
 ### ccskill-nanobanana コマンド
 ターミナルからワンライナーで以下のように使用することも可能です。
 
@@ -86,6 +85,27 @@ ccskill-nanobanana generate "背景を夕焼けに変える" --reference ./origi
 | `--aspect` | 縦横比（例 `16:9`, `1:1`） | `16:9` |
 | `--reference` | 参照する画像（最大14枚） | なし |
 
+
+## 更新
+
+```bash
+cd /path/to/ccskill-nanobanana && git pull
+```
+
+## アンインストール
+
+```bash
+ccskill-nanobanana uninstall
+```
+
+## 生成画像の保存とギャラリー
+生成した画像は `~/.ccskill-nanobanana/gallery/` に蓄積されます。Webアプリの [ccskill-gallery](https://github.com/feedtailor/ccskill-gallery) を使って以下のようにブラウザで生成画像を振り返ることができます。詳しくは [ccskill-gallery](https://github.com/feedtailor/ccskill-gallery) をご覧ください。
+
+![ccskill-gallery で複数スキル横断の生成画像を一覧表示している様子](assets/ccskill-gallery/browse.png)
+
+
+
+## 技術情報
 ### 画像生成モデル比較
 
 | | Lite（デフォルト） | Pro |
@@ -94,11 +114,6 @@ ccskill-nanobanana generate "背景を夕焼けに変える" --reference ./origi
 | コスト(目安) | 約 $0.034 / 枚 | 約 $0.134〜$0.24 / 枚 |
 | 解像度 | 1K | 1K / 2K / 4K |
 | 得意分野 | 日常的な画像、高速な反復 | 高密度テキスト、インフォグラフィック、2K/4K |
-
-## 生成画像の保存とギャラリー
-生成した画像は `~/.ccskill-nanobanana/gallery/` にも蓄積されます。Webアプリの [ccskill-gallery](https://github.com/feedtailor/ccskill-gallery) を使って以下のようにブラウザで生成画像を振り返ることができます。詳しくは [ccskill-gallery](https://github.com/feedtailor/ccskill-gallery) をご覧ください。
-
-![ccskill-gallery で複数スキル横断の生成画像を一覧表示している様子](assets/ccskill-gallery/browse.png)
 
 ## 生成情報JSONファイル
 生成した画像と同一フォルダに以下のようなJSONを出力します。
@@ -116,25 +131,7 @@ ccskill-nanobanana generate "背景を夕焼けに変える" --reference ./origi
 }
 ```
 
-## 更新
-
-```bash
-cd /path/to/ccskill-nanobanana && git pull
-```
-
-## アンインストール
-
-```bash
-ccskill-nanobanana uninstall
-```
-
-## テスト
-
-```bash
-venv/bin/python -m pytest tests/ -v
-```
-
-## トラブルシューティング
+### トラブルシューティング
 `ccskill-nanobanana doctor` で環境の確認ができます。
 
 | 症状 | 対処 |
