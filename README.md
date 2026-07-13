@@ -11,7 +11,7 @@ A Claude Code skill for image generation using the Google Nano Banana family
 - **One-command install**: clone → `./install.sh` → done
 - **Works everywhere**: registers a user-level Claude Code skill and a `ccskill-nanobanana` CLI available from any project
 - **Generation records**: every image gets a JSON metadata sidecar (prompt, model, options)
-- **Built-in gallery**: all generated images are stocked user-wide; browse them anytime with `ccskill-nanobanana browse` (MidJourney-style local gallery, static HTML/CSS/JS only)
+- **Gallery store**: every generated image is stocked user-wide as plain files; browse them with the companion [ccskill-gallery](https://github.com/feedtailor/ccskill-gallery) app via `ccskill-nanobanana browse`
 - Reference-image editing (up to 14 images), aspect ratio and resolution control
 
 ## Examples
@@ -97,21 +97,19 @@ ccskill-nanobanana doctor     # diagnose your setup
 ## Gallery
 
 Every generated image (from any project) is stocked into
-`~/.ccskill-nanobanana/gallery/` (override with `CCSKILL_NANOBANANA_GALLERY_DIR`).
+`~/.ccskill-nanobanana/gallery/` (override with `CCSKILL_NANOBANANA_GALLERY_DIR`)
+as plain files with a JSON sidecar — nothing database-backed to fall out of sync.
 
 ```bash
 ccskill-nanobanana browse
 ```
 
-Serves a local, MidJourney-style gallery at `http://127.0.0.1:8765/`:
-thumbnail grid, model filter, detail view with prompt & options sidebar,
-keyboard navigation (←/→), image download, and copy buttons for the prompt
-and a ready-to-run re-generation command. Static HTML/CSS/JS only — no
-database, no server-side code.
-
-The server binds to `127.0.0.1` by default. When developing on a remote
-machine, use `--bind` (e.g. `ccskill-nanobanana browse --bind 0.0.0.0`) to
-view the gallery from another machine.
+If [ccskill-gallery](https://github.com/feedtailor/ccskill-gallery) is
+installed, `browse` launches it — a cross-skill viewer that also picks up
+ccskill-omniflash and ccskill-gptimage output. `--port`, `--bind`, and
+`--no-open` are passed straight through to it. Without ccskill-gallery
+installed, `browse` just points you to where the files live; nothing is
+lost, there's simply no viewer to open.
 
 ## Output Files
 

@@ -113,14 +113,16 @@ Universal principles (both models):
 ## Browsing Generated Images
 
 ```bash
-ccskill-nanobanana browse            # serves the gallery at http://127.0.0.1:8765/
+ccskill-nanobanana browse            # delegates to ccskill-gallery if installed
 ccskill-nanobanana browse --port 9000
 ccskill-nanobanana browse --bind 0.0.0.0   # for remote-dev: view from another machine
 ```
 
-Opens a MidJourney-style local gallery (static HTML/CSS/JS, no DB): thumbnail
-grid, detail view with prompt/options sidebar, keyboard navigation, download
-and copy buttons (prompt / re-run command).
+`browse` has no built-in viewer. If [ccskill-gallery](https://github.com/feedtailor/ccskill-gallery)
+is installed, it launches that (a cross-skill viewer that also covers
+ccskill-omniflash and ccskill-gptimage output); `--port`/`--bind`/`--no-open`
+are passed through as-is. If it isn't installed, `browse` just prints where
+the files live — the gallery store itself is always written to regardless.
 
 ## Sister skill comparison (vs ccskill-gptimage)
 
