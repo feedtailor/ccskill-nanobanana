@@ -6,3 +6,4 @@ generated_images/
 .env
 .claude/*
 !.claude/skills/
+!.claude/issues/
