@@ -2,26 +2,31 @@
 """
 ccskill-nanobanana 画像生成スクリプト
 
-Google Nano Banana シリーズ（Gemini Image API）を使用して画像を生成します。
+Google Nano Banana シリーズ（Gemini Image API）または Atlas Cloud を使用して画像を生成します。
 - Nano Banana 2 Lite (gemini-3.1-flash-lite-image): 低コスト・高速（デフォルト）
 - Nano Banana Pro (gemini-3-pro-image): 高品質・高解像度
 
 使用方法:
-    python generate_image.py "プロンプト" [--model lite|pro] [--resolution 1K] [--aspect 1:1]
+    python generate_image.py "プロンプト" [--provider gemini|atlas] [--model MODEL]
     python generate_image.py "背景を変更" --reference original.png
 
 環境変数:
     GEMINI_API_KEY: Google AI Studio で取得したAPIキー
+    ATLASCLOUD_API_KEY: Atlas Cloud で取得したAPIキー
     （.env ファイルに記載可能）
 """
 
 import argparse
 import json
+import mimetypes
 import os
 import shutil
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 from dotenv import load_dotenv
 from google import genai
@@ -33,9 +38,25 @@ _script_dir = Path(__file__).parent
 load_dotenv(_script_dir / ".env")
 
 # デフォルト値
+DEFAULT_PROVIDER = "gemini"
 DEFAULT_MODEL = "lite"
 DEFAULT_ASPECT_RATIO = "16:9"
 DEFAULT_OUTPUT_DIR = "./generated_images"
+
+ATLAS_API_BASE = "https://api.atlascloud.ai"
+ATLAS_DEFAULT_MODEL = "black-forest-labs/flux-schnell"
+ATLAS_USER_AGENT = "ccskill-nanobanana/1.0"
+ATLAS_POLL_INTERVAL_SECONDS = 2
+ATLAS_POLL_MAX_ATTEMPTS = 90
+ATLAS_GET_RETRY_LIMIT = 3
+ATLAS_ASPECT_SIZES = {
+    "1:1": "1024*1024",
+    "16:9": "1344*768",
+    "9:16": "768*1344",
+    "4:3": "1152*896",
+    "3:2": "1216*832",
+    "2:3": "832*1216",
+}
 
 # モデルエイリアスからモデルIDへのマッピング
 MODEL_ALIASES = {
@@ -168,10 +189,12 @@ def build_metadata(
     resolution: str,
     aspect_ratio: str,
     reference_images: list[str] | None,
-    mime_type: str
+    mime_type: str,
+    provider: str = DEFAULT_PROVIDER,
 ) -> dict:
     """生成条件を記録するメタデータを構築する"""
     return {
+        "provider": provider,
         "model": model_id,
         "model_alias": model,
         "prompt": prompt,
@@ -193,10 +216,209 @@ def save_metadata(image_path: Path, metadata: dict) -> Path:
     return sidecar_path
 
 
+def finalize_image(
+    image_path: Path,
+    prompt: str,
+    model: str,
+    model_id: str,
+    resolution: str,
+    aspect_ratio: str,
+    reference_images: list[str] | None,
+    mime_type: str,
+    provider: str,
+) -> str:
+    """メタデータ保存とギャラリー登録を共通化する"""
+    metadata = build_metadata(
+        prompt=prompt,
+        model=model,
+        model_id=model_id,
+        resolution=resolution,
+        aspect_ratio=aspect_ratio,
+        reference_images=reference_images,
+        mime_type=mime_type,
+        provider=provider,
+    )
+    sidecar_path = save_metadata(image_path, metadata)
+
+    try:
+        stored_path = store_in_gallery(image_path, metadata)
+        print(f"[Info] ギャラリーへ蓄積しました: {stored_path}")
+    except Exception as e:
+        print(f"[Warning] ギャラリーへの蓄積に失敗しました: {e}")
+
+    print(f"[Success] 画像を保存しました: {image_path}")
+    print(f"[Info] メタデータを保存しました: {sidecar_path}")
+    return str(image_path)
+
+
+def atlas_api_key() -> str | None:
+    """Atlas Cloud APIキーを互換環境変数から取得する"""
+    return os.environ.get("ATLASCLOUD_API_KEY") or os.environ.get(
+        "ATLAS_CLOUD_API_KEY"
+    )
+
+
+def atlas_json_request(
+    url: str,
+    api_key: str,
+    method: str = "GET",
+    payload: dict | None = None,
+) -> dict:
+    """Atlas CloudへJSONリクエストを1回送る。呼び出し側がGETだけ再試行する"""
+    body = None
+    headers = {
+        "Accept": "application/json",
+        "Authorization": f"Bearer {api_key}",
+        "User-Agent": ATLAS_USER_AGENT,
+    }
+    if payload is not None:
+        body = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    request = Request(url, data=body, headers=headers, method=method)
+    with urlopen(request, timeout=60) as response:
+        result = json.loads(response.read().decode("utf-8"))
+    if not isinstance(result, dict):
+        raise RuntimeError("Atlas Cloud returned a non-object JSON response")
+    return result
+
+
+def atlas_prediction(payload: dict) -> dict:
+    """ラップ済み・未ラップのAtlasレスポンスをPredictionへ正規化する"""
+    prediction = payload.get("data", payload)
+    if not isinstance(prediction, dict):
+        raise RuntimeError("Atlas Cloud response does not contain prediction data")
+    return prediction
+
+
+def poll_atlas_prediction(
+    result_url: str,
+    api_key: str,
+    initial_prediction: dict,
+) -> dict:
+    """生成結果を有界ポーリングする。ネットワーク再試行はGETだけに限定する"""
+    prediction = initial_prediction
+    get_failures = 0
+
+    for _ in range(ATLAS_POLL_MAX_ATTEMPTS):
+        status = str(prediction.get("status", "")).lower()
+        if status in {"succeeded", "completed"}:
+            return prediction
+        if status in {"failed", "canceled", "cancelled"}:
+            detail = prediction.get("logs") or prediction.get("error") or status
+            raise RuntimeError(f"Atlas Cloud generation failed: {detail}")
+
+        if prediction is not initial_prediction:
+            time.sleep(ATLAS_POLL_INTERVAL_SECONDS)
+
+        try:
+            prediction = atlas_prediction(atlas_json_request(result_url, api_key))
+            get_failures = 0
+        except (HTTPError, URLError, TimeoutError) as error:
+            get_failures += 1
+            if get_failures >= ATLAS_GET_RETRY_LIMIT:
+                raise RuntimeError(
+                    "Atlas Cloud result polling failed after bounded GET retries"
+                ) from error
+            time.sleep(2 ** (get_failures - 1))
+
+    raise TimeoutError("Atlas Cloud generation timed out")
+
+
+def download_atlas_image(url: str, output_dir: str) -> tuple[Path, str]:
+    """Atlas出力URLを1回取得して保存する"""
+    request = Request(
+        url,
+        headers={"Accept": "image/*", "User-Agent": ATLAS_USER_AGENT},
+    )
+    with urlopen(request, timeout=60) as response:
+        image_bytes = response.read()
+        content_type = (response.headers.get("Content-Type") or "").split(";", 1)[0]
+    if not image_bytes:
+        raise RuntimeError("Atlas Cloud returned an empty image")
+
+    guessed_type = mimetypes.guess_type(url.split("?", 1)[0])[0]
+    mime_type = content_type if content_type.startswith("image/") else guessed_type
+    if not mime_type or not mime_type.startswith("image/"):
+        mime_type = "image/png"
+    output_path = get_output_path(output_dir, mime_type)
+    output_path.write_bytes(image_bytes)
+    return output_path, mime_type
+
+
+def generate_atlas_image(
+    prompt: str,
+    resolution: str | None,
+    aspect_ratio: str,
+    output_dir: str,
+    reference_images: list[str] | None,
+    model: str,
+) -> str | None:
+    """Atlas Cloudの非同期Image APIで文生図を実行する"""
+    if reference_images:
+        print("[Error] Atlas provider currently supports text-to-image only")
+        return None
+    if resolution not in {None, "1K"}:
+        print("[Error] Atlas provider currently supports 1K output only")
+        return None
+    size = ATLAS_ASPECT_SIZES.get(aspect_ratio)
+    if size is None:
+        supported = ", ".join(ATLAS_ASPECT_SIZES)
+        print(f"[Error] Atlas provider aspect ratio must be one of: {supported}")
+        return None
+
+    api_key = atlas_api_key()
+    if not api_key:
+        print("[Error] ATLASCLOUD_API_KEY is not configured")
+        return None
+
+    model_id = ATLAS_DEFAULT_MODEL if model == DEFAULT_MODEL else model
+    if model_id != ATLAS_DEFAULT_MODEL:
+        print(f"[Error] Atlas provider currently supports {ATLAS_DEFAULT_MODEL} only")
+        return None
+    submit_url = f"{ATLAS_API_BASE}/api/v1/model/generateImage"
+    submitted = atlas_prediction(
+        atlas_json_request(
+            submit_url,
+            api_key,
+            method="POST",
+            payload={
+                "model": model_id,
+                "prompt": prompt,
+                "size": size,
+                "num_images": 1,
+            },
+        )
+    )
+    prediction_id = submitted.get("id")
+    if not prediction_id:
+        raise RuntimeError("Atlas Cloud submission did not return a prediction ID")
+    result_url = f"{ATLAS_API_BASE}/api/v1/model/result/{prediction_id}"
+
+    prediction = poll_atlas_prediction(result_url, api_key, submitted)
+    outputs = prediction.get("output") or prediction.get("outputs") or []
+    if isinstance(outputs, str):
+        outputs = [outputs]
+    if not outputs:
+        raise RuntimeError("Atlas Cloud succeeded without an output URL")
+
+    output_path, mime_type = download_atlas_image(outputs[0], output_dir)
+    return finalize_image(
+        image_path=output_path,
+        prompt=prompt,
+        model=model_id,
+        model_id=model_id,
+        resolution="1K",
+        aspect_ratio=aspect_ratio,
+        reference_images=None,
+        mime_type=mime_type,
+        provider="atlas",
+    )
+
+
 def parse_args(args: list[str] | None = None) -> argparse.Namespace:
     """コマンドライン引数をパースする"""
     parser = argparse.ArgumentParser(
-        description="Nano Banana (Gemini Image) APIで画像を生成します"
+        description="Gemini ImageまたはAtlas Cloud APIで画像を生成します"
     )
     parser.add_argument(
         "prompt",
@@ -204,12 +426,18 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
         help="画像生成のプロンプト"
     )
     parser.add_argument(
+        "--provider",
+        choices=["gemini", "atlas"],
+        default=DEFAULT_PROVIDER,
+        help=f"画像生成プロバイダー (デフォルト: {DEFAULT_PROVIDER})",
+    )
+    parser.add_argument(
         "--model",
         type=str,
         default=DEFAULT_MODEL,
         help=(
             f"使用モデル: lite (Nano Banana 2 Lite) / pro (Nano Banana Pro) "
-            f"/ 任意のモデルID (デフォルト: {DEFAULT_MODEL})"
+            f"/ プロバイダー固有のモデルID (デフォルト: {DEFAULT_MODEL})"
         )
     )
     parser.add_argument(
@@ -258,10 +486,11 @@ def generate_image(
     aspect_ratio: str = DEFAULT_ASPECT_RATIO,
     output_dir: str = DEFAULT_OUTPUT_DIR,
     reference_images: list[str] | None = None,
-    model: str = DEFAULT_MODEL
+    model: str = DEFAULT_MODEL,
+    provider: str = DEFAULT_PROVIDER,
 ) -> str | None:
     """
-    Nano Banana (Gemini Image) APIで画像を生成する
+    Gemini ImageまたはAtlas Cloud APIで画像を生成する
 
     Args:
         prompt: 画像生成のプロンプト
@@ -270,10 +499,24 @@ def generate_image(
         output_dir: 出力ディレクトリ
         reference_images: 参照画像のパスリスト（最大14枚）
         model: モデルエイリアス (lite/pro) またはモデルID
+        provider: gemini または atlas
 
     Returns:
         生成された画像のファイルパス、失敗時はNone
     """
+    if provider == "atlas":
+        return generate_atlas_image(
+            prompt=prompt,
+            resolution=resolution,
+            aspect_ratio=aspect_ratio,
+            output_dir=output_dir,
+            reference_images=reference_images,
+            model=model,
+        )
+    if provider != "gemini":
+        print(f"[Error] 未対応のプロバイダーです: {provider}")
+        return None
+
     model_id = resolve_model(model)
 
     # 解像度の解決とモデル別バリデーション
@@ -328,8 +571,8 @@ def generate_image(
             output_path = get_output_path(output_dir, mime_type)
             image.save(str(output_path))
 
-            # 生成条件をJSONサイドカーとして保存
-            metadata = build_metadata(
+            return finalize_image(
+                image_path=output_path,
                 prompt=prompt,
                 model=model,
                 model_id=model_id,
@@ -337,19 +580,8 @@ def generate_image(
                 aspect_ratio=aspect_ratio,
                 reference_images=reference_images,
                 mime_type=mime_type,
+                provider="gemini",
             )
-            sidecar_path = save_metadata(output_path, metadata)
-
-            # ギャラリーストアへ蓄積（失敗しても生成自体は成功扱い）
-            try:
-                stored_path = store_in_gallery(output_path, metadata)
-                print(f"[Info] ギャラリーへ蓄積しました: {stored_path}")
-            except Exception as e:
-                print(f"[Warning] ギャラリーへの蓄積に失敗しました: {e}")
-
-            print(f"[Success] 画像を保存しました: {output_path}")
-            print(f"[Info] メタデータを保存しました: {sidecar_path}")
-            return str(output_path)
 
     print("[Warning] レスポンスに画像が含まれていませんでした")
     return None
@@ -371,7 +603,8 @@ def main():
             aspect_ratio=args.aspect,
             output_dir=args.output,
             reference_images=args.reference if args.reference else None,
-            model=args.model
+            model=args.model,
+            provider=args.provider,
         )
         if result is None:
             sys.exit(1)

@@ -39,7 +39,7 @@ GALLERY_DIR="${CCSKILL_NANOBANANA_GALLERY_DIR:-$HOME/.ccskill-nanobanana/gallery
 
 show_help() {
     cat << EOF
-ccskill-nanobanana - Image Generation Skill for Claude Code (Nano Banana)
+ccskill-nanobanana - Image Generation Skill for Claude Code
 
 Usage: ccskill-nanobanana <command> [args...]
 
@@ -54,6 +54,7 @@ Commands:
 
 Examples:
   ccskill-nanobanana generate "a minimalist fox logo, flat vector"
+  ccskill-nanobanana generate "a paper-cut mountain" --provider atlas --aspect 1:1
   ccskill-nanobanana generate "make the sky golden hour" --reference photo.png
   ccskill-nanobanana generate "product hero shot" --model pro --resolution 4K
   ccskill-nanobanana browse
@@ -155,17 +156,33 @@ cmd_doctor() {
 
     echo ""
 
-    # --- API key (presence-based; secrets are NEVER read) ---
-    echo "Gemini API key (GEMINI_API_KEY; presence-based, secrets are not read):"
+    # --- API keys (presence-based; secrets are NEVER read) ---
+    echo "API keys (presence-based; secrets are not read):"
+    local provider_key_set=0
 
     if [ -n "${GEMINI_API_KEY:-}" ]; then
-        echo -e "  $ok GEMINI_API_KEY set in environment"
-    elif [ -f "$CCSKILL_NANOBANANA_DIR/.env" ]; then
-        echo -e "  $ok .env present (contents not inspected)"
+        echo -e "  $ok GEMINI_API_KEY set in environment (Gemini provider)"
+        provider_key_set=1
     else
-        echo -e "  $ng GEMINI_API_KEY not configured — image generation will fail"
-        echo "     Get a key: https://aistudio.google.com/apikey"
-        echo "     Then: echo 'GEMINI_API_KEY=your-api-key' > $CCSKILL_NANOBANANA_DIR/.env"
+        echo -e "  $warn GEMINI_API_KEY not set in environment"
+    fi
+
+    if [ -n "${ATLASCLOUD_API_KEY:-${ATLAS_CLOUD_API_KEY:-}}" ]; then
+        echo -e "  $ok ATLASCLOUD_API_KEY set in environment (Atlas provider)"
+        provider_key_set=1
+    else
+        echo -e "  $warn ATLASCLOUD_API_KEY not set in environment"
+    fi
+
+    if [ -f "$CCSKILL_NANOBANANA_DIR/.env" ]; then
+        echo -e "  $ok .env present (contents not inspected)"
+        provider_key_set=1
+    fi
+
+    if [ "$provider_key_set" -eq 0 ]; then
+        echo -e "  $ng No provider API key configured — image generation will fail"
+        echo "     Gemini: https://aistudio.google.com/apikey"
+        echo "     Atlas:  https://www.atlascloud.ai/console/api-keys"
         hard_fail=1
     fi
 
@@ -181,7 +198,7 @@ cmd_doctor() {
 
     echo ""
     echo "  Note: API key check is presence-based. The definitive test is running an"
-    echo "  actual generation (ccskill-nanobanana generate \"...\")."
+    echo "  actual generation with the selected provider."
     echo ""
 
     if [ "$hard_fail" -eq 1 ]; then

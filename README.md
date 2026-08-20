@@ -2,11 +2,13 @@
 
 [日本語版 README](README.ja.md)
 
-A Claude Code skill for image generation using Google Nano Banana.
+A Claude Code skill for image generation using Google Nano Banana, with Atlas
+Cloud available as an optional text-to-image provider.
 
 ## Features
 
 - Supports both Nano Banana 2 Lite and Nano Banana Pro.
+- Supports Atlas Cloud text-to-image generation without changing the Gemini default.
 - Lets you set the aspect ratio and resolution.
 - Can edit or rework part of an existing image using a reference.
 - Installs as a user-level skill, so it's available in every project.
@@ -20,8 +22,9 @@ See the [examples gallery](docs/gallery.md).
 ## Requirements
 
 - **Python 3.10+**
-- **Gemini API key** — get one at [Google AI Studio](https://aistudio.google.com/apikey)
-  > Note: Nano Banana models are paid APIs; billing setup is required.
+- **Provider API key** — `GEMINI_API_KEY` for the default Gemini provider, or
+  `ATLASCLOUD_API_KEY` for the optional Atlas provider.
+  > Note: Both providers use paid APIs; billing setup is required.
 
 ## Setup
 
@@ -32,6 +35,8 @@ cd ccskill-nanobanana
 
 # 2. Configure your API key
 echo 'GEMINI_API_KEY=your-api-key-here' > .env
+# Or, to use Atlas Cloud:
+# echo 'ATLASCLOUD_API_KEY=your-atlascloud-api-key-here' > .env
 
 # 3. Install
 ./install.sh
@@ -75,13 +80,15 @@ You can also use it directly from the terminal:
 ccskill-nanobanana generate "a cat playing piano in watercolor style"
 ccskill-nanobanana generate "sunset coastline" --model pro --resolution 4K --aspect 16:9
 ccskill-nanobanana generate "change background to sunset" --reference ./original.png
+ccskill-nanobanana generate "paper-cut mountain landscape" --provider atlas --aspect 1:1
 ```
 
 Options:
 
 | Option | Description | Default | Choices |
 |--------|-------------|---------|---------|
-| `--model` | Model to use | `lite` | `lite`, `pro`, or any Gemini image model ID |
+| `--provider` | Image provider | `gemini` | `gemini`, `atlas` |
+| `--model` | Provider model | `lite` | `lite`, `pro`, or a provider model ID |
 | `--resolution` | Output resolution | lite: `1K` / pro: `2K` | `1K`, `2K`, `4K` (lite: 1K only) |
 | `--aspect` | Aspect ratio | `16:9` | `1:1`, `16:9`, `9:16`, `4:3`, etc. |
 | `--reference` | Reference image(s), repeatable | none | image path (up to 14) |
@@ -94,6 +101,15 @@ Options:
 | Cost (approx.) | ~$0.034 / image | ~$0.134–$0.24 / image |
 | Resolution | 1K | 1K / 2K / 4K |
 | Best for | everyday images, fast iteration | dense text, infographics, 2K/4K |
+
+### Atlas Cloud provider
+
+Use `--provider atlas` to generate through Atlas Cloud. The default Atlas model
+is `black-forest-labs/flux-schnell`, currently the only Atlas model accepted by
+this command. This path supports text-to-image
+generation at 1K with `1:1`, `16:9`, `9:16`, `4:3`, `3:2`, or `2:3` aspect
+ratios. Reference images and 2K/4K output remain Gemini-only. Atlas submissions
+are sent once, then the command polls the returned result URL until completion.
 
 ## Gallery
 
@@ -111,6 +127,7 @@ A JSON file like this is saved next to each generated image:
 
 ```json
 {
+  "provider": "gemini",
   "model": "gemini-3.1-flash-lite-image",
   "model_alias": "lite",
   "prompt": "a cat playing piano in watercolor style",
@@ -147,7 +164,7 @@ Run `ccskill-nanobanana doctor` to check your environment.
 | Symptom | Fix |
 |---|---|
 | `command not found` | Re-run `./install.sh`. Check that `~/.local/bin` is in your PATH |
-| API key error | Check that `GEMINI_API_KEY` is set in the repo's `.env` or as an environment variable |
+| API key error | Set `GEMINI_API_KEY` for Gemini or `ATLASCLOUD_API_KEY` for Atlas in `.env` or the environment |
 
 ## License
 
