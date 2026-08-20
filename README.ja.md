@@ -2,11 +2,13 @@
 
 [English README](README.md)
 
-Google Nano Banana を使った Claude Code 用の画像生成スキルです。
+Google Nano Banana を使った Claude Code 用の画像生成スキルです。Atlas Cloud
+を任意の文生図プロバイダーとして選択できます。
 
 ## 特徴
 
 - Nano Banana 2 Lite と Nano Banana Pro に対応しています。
+- Gemini を既定値のまま、Atlas Cloud の文生図にも対応しています。
 - 縦横比(アスペクト比)や解像度が指定できます。
 - 既存画像を元に一部を書き換えたり加工することが可能です。
 - ユーザレベルのスキルとしてインストールされるため、すべてのプロジェクトから使用できます。
@@ -19,8 +21,9 @@ Google Nano Banana を使った Claude Code 用の画像生成スキルです。
 ## 必要環境
 
 - **Python 3.10 以上**
-- **Gemini API キー** — [Google AI Studio](https://aistudio.google.com/apikey) で取得
-  > Nano Banana は有償APIのため、課金設定が必要です
+- **プロバイダーの API キー** — 既定の Gemini では `GEMINI_API_KEY`、任意の
+  Atlas では `ATLASCLOUD_API_KEY` を使用します。
+  > どちらも有償 API のため、課金設定が必要です
 
 ## インストール
 
@@ -31,6 +34,8 @@ cd ccskill-nanobanana
 
 # 2. APIキーの設定する
 echo 'GEMINI_API_KEY=your-api-key-here' > .env
+# Atlas Cloud を使う場合:
+# echo 'ATLASCLOUD_API_KEY=your-atlascloud-api-key-here' > .env
 
 # 3. インストールする
 ./install.sh
@@ -75,13 +80,17 @@ ccskill-nanobanana generate "夕焼けの海岸線" --model pro --resolution 4K 
 
 # 手元の画像を渡して描き変える
 ccskill-nanobanana generate "背景を夕焼けに変える" --reference ./original.png
+
+# Atlas Cloud で文生図
+ccskill-nanobanana generate "切り絵風の山景色" --provider atlas --aspect 1:1
 ```
 
 オプション一覧は以下の通りです。
 
 | オプション | 内容 | 既定値 |
 |---|---|---|
-| `--model` | `lite` または `pro` | `lite` |
+| `--provider` | `gemini` または `atlas` | `gemini` |
+| `--model` | `lite` / `pro` またはプロバイダーのモデルID | `lite` |
 | `--resolution` | `1K` / `2K` / `4K`（Lite は 1K のみ） | Lite=1K, Pro=2K |
 | `--aspect` | 縦横比（例 `16:9`, `1:1`） | `16:9` |
 | `--reference` | 参照する画像（最大14枚） | なし |
@@ -95,6 +104,15 @@ ccskill-nanobanana generate "背景を夕焼けに変える" --reference ./origi
 | 解像度 | 1K | 1K / 2K / 4K |
 | 得意分野 | 日常的な画像、高速な反復 | 高密度テキスト、インフォグラフィック、2K/4K |
 
+### Atlas Cloud プロバイダー
+
+`--provider atlas` を指定すると Atlas Cloud 経由で生成します。Atlas の既定
+モデルは `black-forest-labs/flux-schnell` で、現在 Atlas で指定できる唯一の
+モデルです。1K の文生図のみで、
+`1:1`、`16:9`、`9:16`、`4:3`、`3:2`、`2:3` に対応します。参照画像と
+2K/4K は Gemini のみです。生成 POST は一度だけ送信し、返却された結果 URL
+を完了までポーリングします。
+
 ## 生成画像の保存とギャラリー
 生成した画像は `~/.ccskill-nanobanana/gallery/` にも蓄積されます。Webアプリの [ccskill-gallery](https://github.com/feedtailor/ccskill-gallery) を使って以下のようにブラウザで生成画像を振り返ることができます。詳しくは [ccskill-gallery](https://github.com/feedtailor/ccskill-gallery) をご覧ください。
 
@@ -105,6 +123,7 @@ ccskill-nanobanana generate "背景を夕焼けに変える" --reference ./origi
 
 ```json
 {
+  "provider": "gemini",
   "model": "gemini-3.1-flash-lite-image",
   "model_alias": "lite",
   "prompt": "水彩画スタイルでピアノを弾く猫",
@@ -140,10 +159,8 @@ venv/bin/python -m pytest tests/ -v
 | 症状 | 対処 |
 |---|---|
 | `command not found` | `./install.sh` を再実行して下さい。`~/.local/bin` が PATH にあるか確認して下さい |
-| APIキーのエラー | リポジトリ直下の `.env` か環境変数に `GEMINI_API_KEY` が設定されているか確認して下さい。 |
+| APIキーのエラー | Gemini は `GEMINI_API_KEY`、Atlas は `ATLASCLOUD_API_KEY` が `.env` または環境変数に設定されているか確認して下さい。 |
 
 
 ## ライセンス
 MIT
-
-

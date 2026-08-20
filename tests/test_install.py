@@ -183,6 +183,7 @@ class TestDispatcher:
         proc = _run_dispatcher(installed_home, "generate", "--help")
         assert proc.returncode == 0
         assert "--model" in proc.stdout
+        assert "--provider" in proc.stdout
 
 
 class TestBrowseDelegation:
@@ -247,6 +248,19 @@ class TestDoctor:
                     if value:
                         assert value not in proc.stdout
                         assert value not in proc.stderr
+
+    def test_doctor_accepts_atlas_key_without_leaking_it(self, installed_home):
+        secret = "atlas-test-secret-value"
+        proc = _run_dispatcher(
+            installed_home,
+            "doctor",
+            env_overrides={"GEMINI_API_KEY": "", "ATLASCLOUD_API_KEY": secret},
+        )
+
+        assert proc.returncode == 0
+        assert "Atlas provider" in proc.stdout
+        assert secret not in proc.stdout
+        assert secret not in proc.stderr
 
 
 class TestUninstall:

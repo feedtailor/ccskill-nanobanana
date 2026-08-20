@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 from pathlib import Path
+from urllib.error import URLError
 from unittest.mock import Mock, patch, MagicMock
 
 import pytest
@@ -31,6 +32,8 @@ from generate_image import (
     MODEL_ALIASES,
     MODEL_RESOLUTIONS,
     MODEL_DEFAULT_RESOLUTION,
+    ATLAS_DEFAULT_MODEL,
+    DEFAULT_PROVIDER,
 )
 
 
@@ -51,6 +54,12 @@ class TestParseArgs:
         assert args.aspect == DEFAULT_ASPECT_RATIO
         assert args.output == DEFAULT_OUTPUT_DIR
         assert args.model == DEFAULT_MODEL
+        assert args.provider == DEFAULT_PROVIDER
+
+    def test_with_atlas_provider(self):
+        """Atlas providerを明示できる"""
+        args = parse_args(["プロンプト", "--provider", "atlas"])
+        assert args.provider == "atlas"
 
     def test_with_resolution(self):
         """解像度を指定"""
@@ -794,3 +803,137 @@ class TestMimeTypeDetection:
 
             assert result is not None
             assert result.endswith(".webp")
+
+
+class _FakeResponse:
+    def __init__(self, body, content_type="application/json"):
+        self.body = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.headers = {"Content-Type": content_type}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return False
+
+    def read(self):
+        return self.body
+
+
+class TestAtlasProvider:
+    def test_missing_key_fails_before_request(self, monkeypatch, capsys):
+        monkeypatch.delenv("ATLASCLOUD_API_KEY", raising=False)
+        monkeypatch.delenv("ATLAS_CLOUD_API_KEY", raising=False)
+
+        with patch("generate_image.urlopen") as mock_urlopen:
+            result = generate_image("test", provider="atlas", aspect_ratio="1:1")
+
+        assert result is None
+        assert "ATLASCLOUD_API_KEY" in capsys.readouterr().out
+        mock_urlopen.assert_not_called()
+
+    def test_reference_images_are_rejected_before_request(
+        self, monkeypatch, tmp_path, capsys
+    ):
+        monkeypatch.setenv("ATLASCLOUD_API_KEY", "test-key")
+        reference = tmp_path / "reference.png"
+        reference.write_bytes(b"image")
+
+        with patch("generate_image.urlopen") as mock_urlopen:
+            result = generate_image(
+                "test",
+                provider="atlas",
+                aspect_ratio="1:1",
+                reference_images=[str(reference)],
+            )
+
+        assert result is None
+        assert "text-to-image only" in capsys.readouterr().out
+        mock_urlopen.assert_not_called()
+
+    def test_unverified_atlas_model_is_rejected(self, monkeypatch, capsys):
+        monkeypatch.setenv("ATLASCLOUD_API_KEY", "test-key")
+
+        with patch("generate_image.urlopen") as mock_urlopen:
+            result = generate_image(
+                "test",
+                provider="atlas",
+                model="another/image-model",
+                aspect_ratio="1:1",
+            )
+
+        assert result is None
+        assert ATLAS_DEFAULT_MODEL in capsys.readouterr().out
+        mock_urlopen.assert_not_called()
+
+    @patch("generate_image.time.sleep")
+    @patch("generate_image.urlopen")
+    def test_post_is_not_retried_when_result_get_recovers(
+        self, mock_urlopen, mock_sleep, monkeypatch, tmp_path
+    ):
+        monkeypatch.setenv("ATLASCLOUD_API_KEY", "test-key")
+        mock_urlopen.side_effect = [
+            _FakeResponse(
+                {
+                    "id": "prediction-1",
+                    "status": "queued",
+                    "urls": {"result": "https://api.example/result/prediction-1"},
+                }
+            ),
+            URLError("temporary polling failure"),
+            _FakeResponse(
+                {
+                    "id": "prediction-1",
+                    "status": "succeeded",
+                    "output": ["https://cdn.example/image.png"],
+                }
+            ),
+            _FakeResponse(b"fake-png", "image/png"),
+        ]
+
+        result = generate_image(
+            "a paper-cut mountain landscape",
+            provider="atlas",
+            model=ATLAS_DEFAULT_MODEL,
+            resolution="1K",
+            aspect_ratio="1:1",
+            output_dir=str(tmp_path),
+        )
+
+        assert result is not None
+        assert Path(result).read_bytes() == b"fake-png"
+        metadata = json.loads(Path(result + ".json").read_text(encoding="utf-8"))
+        assert metadata["provider"] == "atlas"
+        assert metadata["model"] == ATLAS_DEFAULT_MODEL
+        assert metadata["aspect_ratio"] == "1:1"
+
+        requests = [call.args[0] for call in mock_urlopen.call_args_list]
+        post_requests = [
+            request
+            for request in requests
+            if hasattr(request, "get_method") and request.get_method() == "POST"
+        ]
+        assert len(post_requests) == 1
+        authorized_gets = [
+            request
+            for request in requests
+            if hasattr(request, "get_method")
+            and request.get_method() == "GET"
+            and request.get_header("Authorization")
+        ]
+        assert authorized_gets
+        assert all(
+            request.full_url.startswith(
+                "https://api.atlascloud.ai/api/v1/model/result/"
+            )
+            for request in authorized_gets
+        )
+        assert all(request.get_header("User-agent") for request in requests)
+        submitted = json.loads(post_requests[0].data.decode("utf-8"))
+        assert submitted == {
+            "model": ATLAS_DEFAULT_MODEL,
+            "prompt": "a paper-cut mountain landscape",
+            "size": "1024*1024",
+            "num_images": 1,
+        }
+        assert mock_sleep.call_count >= 1
