@@ -111,10 +111,12 @@ ccskill-nanobanana generate "Replace the cracked blue mug inside the masked area
   --model nb3 --reference ./base.png --mask ./mask.png
 ```
 
-- With `--mask`, the first `--reference` is the image being edited. The mask
-  must be a PNG with the same pixel size as that image (the CLI rejects it
-  otherwise); white (>127) is edited, black is kept. The base image must be
-  between 512x512 and 2K. [AS]
+- With `--mask`, the first `--reference` is the image being edited (PNG,
+  JPEG, or WebP). The mask must be a PNG with the same pixel size as that
+  image (the CLI rejects it otherwise); white (>127) is edited, black is
+  kept. The base image must be between 512x512 and 2K. [AS]
+- Masks cannot be combined with `--task svg` [AS] or `--task upscale`; the
+  CLI rejects both. The 14-image reference limit counts the mask.
 - Mask the old object plus its shadow and reflection, with a small margin.
   Keep the base image at 2K or under, and upscale afterwards. [CG]
 - A quick mask: generate a black-and-white silhouette (or a transparent
@@ -236,8 +238,8 @@ ccskill-nanobanana generate "A minimalist mid-century modern poster for a jazz f
 ## Upscaling
 
 `--task upscale` enlarges the `--reference` images without changing their
-content. No prompt is given (the CLI rejects one), and `--aspect` is not sent;
-the input's aspect ratio is kept. [AS]
+content. Give at least one `--reference`; the CLI rejects a prompt,
+`--aspect`, and `--mask`. The input's aspect ratio is kept. [AS]
 
 ```bash
 ccskill-nanobanana generate --task upscale --model nb3 --reference ./approved_2k.png --resolution 4K

@@ -46,13 +46,13 @@ The prompt is required, except with `--task upscale`, which takes none.
 |--------|-------------|---------|---------|
 | `--model` | Model to use | `lite` | `lite`, `nb3`, `pro`, or any Gemini image model ID |
 | `--resolution` | Output resolution | lite: `1K` / nb3: `1K` / pro: `2K`. With `--task svg` or `upscale`: not sent (API default `2K`) | lite: `1K` only / nb3: `1K`, `2K`, `4K`, `8K` / pro: `1K`, `2K`, `4K` |
-| `--aspect` | Aspect ratio | `16:9`; with `--reference`: not sent (the reference image's ratio is kept) | `1:1`, `16:9`, `9:16`, `4:3`, `3:2`, etc. nb3 accepts 14 ratios, including `1:4`, `4:1`, `1:8`, `8:1`, `21:9` |
+| `--aspect` | Aspect ratio | `16:9`; with `--reference`: not sent (the reference image's ratio is kept). Not allowed with `--task upscale` | `1:1`, `16:9`, `9:16`, `4:3`, `3:2`, etc. nb3 accepts 14 ratios, including `1:4`, `4:1`, `1:8`, `8:1`, `21:9` |
 | `--thinking` | Thinking level | model default (lite: `minimal` / nb3: `medium`) | lite: `minimal`, `high` / nb3: `minimal`, `medium`, `high` / pro: not accepted |
 | `--background` | Background (nb3 only) | not sent (model default) | `auto`, `transparent`, `opaque` |
-| `--task` | Special task (nb3 only) | none | `svg` (layered SVG + PNG preview), `upscale` (enlarge `--reference` images) |
-| `--mask` | Mask PNG for partial editing (nb3 only) | none | PNG with the same pixel size as the first `--reference`; its white areas (value > 127) are edited |
+| `--task` | Special task (nb3 only) | none | `svg` (layered SVG + PNG preview), `upscale` (enlarge the `--reference` images; needs at least one, and takes no prompt, `--aspect`, or `--mask`) |
+| `--mask` | Mask PNG for partial editing (nb3 only) | none | PNG with the same pixel size as the first `--reference` (PNG/JPEG/WebP), which is the image being edited; its white areas (value > 127) are edited. Cannot be combined with `--task` |
 | `--output` | Output directory | `./generated_images` | any path |
-| `--reference` | Reference image(s), repeatable | none | image file path (up to 14) |
+| `--reference` | Reference image(s), repeatable | none | image file path (up to 14, counting `--mask`) |
 
 ### Model Selection
 
@@ -159,8 +159,9 @@ Universal principles (all models):
   preview); if no SVG comes back, only `{timestamp}.png` is saved.
 - A JSON metadata sidecar `{image}.json` is written next to each image,
   recording model, prompt, resolution, aspect ratio, and reference images, plus
-  thinking level, background, task, and mask when given (`resolution` is
-  `null` when it was left to the API default). Images from the same
+  thinking level, background, task, and mask when given. `resolution` and
+  `aspect_ratio` are `null` when left to the API or the reference image, and
+  `prompt` is `null` for `--task upscale`. Images from the same
   call share a `group_id` and carry `part_index` / `part_count`.
 - Every image is also stocked into the user-wide gallery store
   (`~/.ccskill-nanobanana/gallery/`, override with `CCSKILL_NANOBANANA_GALLERY_DIR`),
@@ -208,12 +209,15 @@ Run `ccskill-nanobanana doctor` first. Common issues:
 | `command not found: ccskill-nanobanana` | `cd <repo> && ./install.sh`, ensure `~/.local/bin` is in PATH |
 | API error mentioning key | Configure `GEMINI_API_KEY` (env or repo `.env`) |
 | `モデル ... は解像度 ... に対応していません` | lite is 1K-only; 8K is nb3-only. Drop `--resolution` or change `--model` |
-| `--background` / `--task` / `--mask` rejected | These are nb3-only; add `--model nb3` |
-| `--thinking` rejected | pro does not accept it; lite accepts only `minimal` / `high` |
+| `モデル ... は --background の指定に対応していません` (also `--task` / `--mask`) | These are nb3-only; add `--model nb3` |
+| `モデル ... は思考の深さ ... に対応していません` | pro does not accept `--thinking`; lite accepts only `minimal` / `high` |
+| `--task upscale では ...` | Upscale takes only images: give at least one `--reference`, and drop the prompt, `--aspect`, and `--mask` |
+| `--task svg では --mask を指定できません` | SVG output cannot use a mask; drop one of them |
+| `--mask を使うときは、...` / `--mask には PNG を指定してください` / `マスクの寸法 ... と違います` / `マスク編集の編集対象は PNG / JPEG / WEBP にしてください` | The first `--reference` is the image being edited (PNG/JPEG/WebP); the mask must be a PNG of exactly the same pixel size |
+| Mask edit fails at the API | The image being edited must be between 512x512 and 2K |
+| `[Error] 応答に内容がありませんでした（finish_reason=... / ...）` | The response was blocked or stopped; the reason is in the parentheses. Rewrite the prompt. Transparent outputs are blocked more often than opaque ones |
 | Transparent image has a painted checkerboard or light fringe | Remove "checkerboard" and any background words from the prompt |
 | Layer count differs from the prompt, or layers repeat | The model does not always return the requested number of images; delete duplicates or run again |
-| `--task svg` saved only a PNG | The API does not always return the SVG; run again |
+| `[Info] SVG は返りませんでした。返ってきた画像だけを保存します` | The API does not always return the SVG; only the PNG preview was saved. Run again |
 | Upscaling to 8K fails | 8K needs an input of at least 2K; upscale to 2K first |
-| `--mask` rejected | The mask must be a PNG with the same pixel size as the first `--reference` (the CLI checks this before calling the API) |
-| Mask edit fails at the API | The image being edited must be between 512x512 and 2K |
 | Old skill `nano-banana-pro` still appears | Re-run `./install.sh` (it migrates the old registration) |
