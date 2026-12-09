@@ -1,6 +1,6 @@
 # Prompting Guide — Nano Banana 2 Lite (gemini-3.1-flash-lite-image)
 
-> Source: [Nano Banana image prompt guide](https://deepmind.google/models/gemini-image/prompt-guide/) - Google DeepMind
+> Source: [Nano Banana image prompt guide](https://deepmind.google/models/nano-banana/prompt-guide/) - Google DeepMind
 
 Nano Banana 2 Lite is optimized for lightning-fast, low-cost generation. It keeps
 character consistency, precise editing, and real-world knowledge. Because each
@@ -33,7 +33,7 @@ soft washes of muted color (style).
 
 ## Editing Strategies (with --reference)
 
-Lite excels at iterative editing. Five proven strategies:
+Five strategies from the DeepMind guide:
 
 1. **Change the character** — swap the subject while keeping style, setting,
    and composition intact.
@@ -44,6 +44,13 @@ Lite excels at iterative editing. Five proven strategies:
    element ("make it snow").
 5. **Rethink the style** — reinterpret between photographic, illustration,
    manga, or other art styles.
+
+Google's own pages disagree on how well Lite edits. The Gemini API image
+generation page says Lite is "not optimized for multiple reference inputs or
+multi-turn sequential editing", while the Lite model page lists fast multi-turn
+local edits as a key feature. If an edit must leave the rest of the image
+untouched, or uses several reference images, prefer `--model nb3` (see
+[prompting-nb3.md](prompting-nb3.md)).
 
 ## Advanced Techniques
 
@@ -60,6 +67,9 @@ Lite excels at iterative editing. Five proven strategies:
 ## Lite-Specific Notes
 
 - Resolution is fixed at 1K. If the user needs 2K/4K output or extremely
-  dense text (complex infographics), switch to `--model pro`.
+  dense text (complex infographics), switch to `--model pro` or `--model nb3`.
+- Transparent backgrounds, layer decomposition, layered SVG, upscaling, mask
+  editing, and 8K are nb3 only.
+- `--thinking` accepts `minimal` (default) or `high`.
 - Iterate instead of over-engineering: a good-enough prompt now plus one
   refinement round usually beats a single perfect prompt.

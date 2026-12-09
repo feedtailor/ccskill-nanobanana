@@ -3,8 +3,9 @@ name: ccskill-nanobanana
 description: |
   画像生成が必要な時に使用するスキル。
   Google Nano Banana (Gemini Image API) で高品質な画像を生成・編集します。
-  2つのモデルに対応: Nano Banana 2 Lite (高速・低コスト、デフォルト) と
-  Nano Banana Pro (高解像度・高密度テキスト・複雑な指示の追従)。
+  3つのモデルに対応: Nano Banana 2 Lite (高速・低コスト、デフォルト)、
+  Nano Banana 3 (透過 PNG、レイヤー分解、文字を編集できるレイヤー付き SVG、
+  拡大、マスクによる部分編集、最大 8K)、Nano Banana Pro (高密度テキスト・複雑な指示の追従)。
   ロゴ、インフォグラフィック、イラスト、写実画像などに対応。
 ---
 
@@ -36,30 +37,43 @@ Google Nano Banana ファミリー (Gemini Image API) で画像を生成する�
 ccskill-nanobanana generate "プロンプト" [オプション...]
 ```
 
+プロンプトは必須。ただし `--task upscale` のときはプロンプトを指定しない。
+
 ### オプション
 
 | オプション | 説明 | デフォルト | 選択肢 |
 |--------|------|---------|---------|
-| `--model` | 使用モデル | `lite` | `lite`, `pro`, 任意の Gemini 画像モデルID |
-| `--resolution` | 出力解像度 | lite: `1K` / pro: `2K` | `1K`, `2K`, `4K` (lite は 1K のみ) |
-| `--aspect` | アスペクト比 | `16:9` | `1:1`, `16:9`, `9:16`, `4:3`, `3:2` など |
+| `--model` | 使用モデル | `lite` | `lite`, `nb3`, `pro`, 任意の Gemini 画像モデルID |
+| `--resolution` | 出力解像度 | lite: `1K` / nb3: `1K` / pro: `2K`。`--task svg` と `upscale` では送らない (API の既定の `2K`) | lite: `1K` のみ / nb3: `1K`, `2K`, `4K`, `8K` / pro: `1K`, `2K`, `4K` |
+| `--aspect` | アスペクト比 | `16:9`。`--reference` があるときは送らない (参照画像の比率のまま) | `1:1`, `16:9`, `9:16`, `4:3`, `3:2` など。nb3 は `1:4`, `4:1`, `1:8`, `8:1`, `21:9` を含む14種 |
+| `--thinking` | 思考の深さ | モデルの既定 (lite: `minimal` / nb3: `medium`) | lite: `minimal`, `high` / nb3: `minimal`, `medium`, `high` / pro: 指定不可 |
+| `--background` | 背景 (nb3 のみ) | 送らない (モデルの既定) | `auto`, `transparent`, `opaque` |
+| `--task` | 特殊な処理 (nb3 のみ) | なし | `svg` (レイヤー付き SVG とプレビュー PNG)、`upscale` (`--reference` の画像を拡大) |
+| `--mask` | 部分編集用のマスク PNG (nb3 のみ) | なし | 1枚目の `--reference` と同じ画素数の PNG。白 (値 127 より大きい) の部分が編集される |
 | `--output` | 出力ディレクトリ | `./generated_images` | 任意のパス |
 | `--reference` | 参照画像(複数指定可) | なし | 画像ファイルパス (最大14枚) |
 
 ### モデルの選び方
 
-| | Nano Banana 2 Lite (`lite`) | Nano Banana Pro (`pro`) |
-|---|---|---|
-| モデルID | `gemini-3.1-flash-lite-image` | `gemini-3-pro-image` |
-| コスト(目安) | 約 $0.034 / 枚 (1K) | 約 $0.134 (1K/2K) 〜 $0.24 (4K) / 枚 |
-| 解像度 | 1K のみ | 1K / 2K / 4K |
-| 速度 | 非常に高速 | 遅め ("thinking" モデル) |
-| 得意分野 | 日常的な画像、反復試行、下書き、イラスト、写真 | 高密度テキスト、複雑なインフォグラフィック、2K/4K出力、複数参照の厳密な合成 |
+| | Nano Banana 2 Lite (`lite`) | Nano Banana 3 (`nb3`) | Nano Banana Pro (`pro`) |
+|---|---|---|---|
+| モデルID | `gemini-3.1-flash-lite-image` | `gemini-nano-banana-3` | `gemini-3-pro-image` |
+| コスト(目安) | 約 $0.034 / 枚 (1K) | 1枚あたり $0.0336 (1K) / $0.0504 (2K) / $0.113 (4K) / $0.3402 (8K)。入力と思考の分の単価は lite より高い | 約 $0.134 (1K/2K) 〜 $0.24 (4K) / 枚 |
+| 解像度 | 1K のみ | 1K / 2K / 4K / 8K | 1K / 2K / 4K |
+| 思考の深さ | `minimal` (既定) / `high` | `minimal` / `medium` (既定) / `high` | 固定 (変更不可) |
+| 速度 | 非常に高速 | `--thinking` による。レイヤー分解・SVG・4K/8K は数分かかることがある | 遅め ("thinking" モデル) |
+| 得意分野 | 日常的な画像、反復試行、下書き、イラスト、写真 | 透過素材、レイヤー分解、編集できる SVG、拡大、マスク編集、ほかの部分を変えない編集 | 高密度テキスト、複雑なインフォグラフィック、複数参照の厳密な合成 |
 
-**デフォルトは `lite`。** 以下の場合に `pro` へ切り替える:
-- 2K/4K 解像度の出力が必要なとき
+**デフォルトは `lite`。** 以下の場合に `nb3` へ切り替える:
+- 透過背景、レイヤー分解、編集できる SVG、拡大、マスク編集が必要なとき
+- 8K の出力が必要なとき
+- 画像のほかの部分を変えずに一部だけ編集したいとき
+
+以下の場合は `pro` へ切り替える:
 - 長文・高密度の可読テキスト（インフォグラフィック、文章入りポスター）
 - 複雑な多段指示の追従や厳密なレイアウト制御
+
+2K/4K の出力には `nb3` か `pro` を使う。
 
 ### 使用例
 
@@ -81,17 +95,49 @@ ccskill-nanobanana generate "この人物をこのポーズで描いて" --refer
 
 参照画像の用途: 部分編集（背景・色調）、スタイル転写、キャラクター一貫性、画像合成。
 
+透過 PNG (nb3):
+```bash
+ccskill-nanobanana generate "a die-cut sticker of a rocket launching, thick even white die-cut contour, isolated on a transparent background" \
+  --model nb3 --background transparent --aspect 1:1
+```
+
+レイヤー分解 (nb3。分けたい層をプロンプトで指示し、`--background` は指定しない):
+```bash
+ccskill-nanobanana generate "Decompose this image into 3 separate full-canvas layers at their exact original position and scale: (1) the clean inpainted background, (2) the mug, (3) the plant" \
+  --model nb3 --reference ./photo.png --thinking high
+```
+
+文字を編集できるレイヤー付き SVG (nb3):
+```bash
+ccskill-nanobanana generate "A layered jazz festival poster with editable text: title 'PARIS JAZZ 2026'" \
+  --model nb3 --task svg --aspect 3:4
+```
+
+確定した画像の拡大 (nb3。プロンプトは指定しない):
+```bash
+ccskill-nanobanana generate --task upscale --model nb3 --reference ./approved.png --resolution 4K
+```
+
+マスクによる部分編集 (nb3。マスクの白い部分が編集される):
+```bash
+ccskill-nanobanana generate "Replace the masked mug with a matte terracotta mug. Keep everything else unchanged." \
+  --model nb3 --reference ./photo.png --mask ./mask.png
+```
+
 ## プロンプトガイド（プロンプト作成前に読むこと）
 
 選択したモデルに対応するガイドを Read してからプロンプトを作成する:
 
 - **Lite** (デフォルト): [guides/prompting-lite.md](guides/prompting-lite.md) —
   5つの基本要素 (Style/Subject/Setting/Action/Composition)、編集戦略、高速反復ワークフロー
+- **nb3**: [guides/prompting-nb3.md](guides/prompting-nb3.md) —
+  編集時に変えないものを並べる書き方、思考の深さの使い分け、
+  透過・レイヤー分解・SVG・拡大・マスク編集のプロンプトとオプション
 - **Pro**: [guides/prompting-pro.md](guides/prompting-pro.md) —
   クリエイティブディレクター的アプローチ、テキスト描画とインフォグラフィック、
   アイデンティティロック、構図制御、2D→3D
 
-両モデル共通の原則:
+全モデル共通の原則:
 - キーワードの羅列ではなく、自然な文章で書く
 - 主体・背景・光・雰囲気・質感を具体的に
 - 編集時は変更点を直接指示する（「ネクタイを緑に変えて」）
@@ -100,9 +146,15 @@ ccskill-nanobanana generate "この人物をこのポーズで描いて" --refer
 ## 出力
 
 - 画像は出力ディレクトリ（デフォルト: `./generated_images`）にタイムスタンプ名で保存
-  (例: `20260702_153045.png`)。拡張子は API レスポンスから自動判定 (PNG/JPEG/WebP)
+  (例: `20260702_153045.png`)。拡張子は API レスポンスから自動判定 (PNG/JPEG/WebP/SVG)
+- 1回の生成で複数の画像が返る場合（レイヤー分解、`--task svg`、複数の参照画像の拡大）は、
+  返ってきた順に `{タイムスタンプ}_00`、`{タイムスタンプ}_01` … の名前ですべて保存する。
+  `--task svg` では `{タイムスタンプ}_00.svg` (編集できる SVG) と `{タイムスタンプ}_01.png`
+  (平坦化したプレビュー) を保存する。SVG が返らなかったときは `{タイムスタンプ}.png` だけになる
 - 各画像の隣に JSON メタデータ `{画像名}.json` を出力
-  (モデル・プロンプト・解像度・アスペクト比・参照画像を記録)
+  (モデル・プロンプト・解像度・アスペクト比・参照画像を記録。思考の深さ・背景・task・マスクは
+  指定したときのみ記録。解像度を API の既定に任せたときは `resolution` が `null` になる)。同じ生成で出た画像には共通の `group_id` と、
+  `part_index` / `part_count` を記録する
 - どのプロジェクトから生成しても、ユーザ共通のギャラリーストアに蓄積される
   (`~/.ccskill-nanobanana/gallery/`、`CCSKILL_NANOBANANA_GALLERY_DIR` で変更可)
 
@@ -126,15 +178,17 @@ ccskill-nanobanana browse --bind 0.0.0.0   # リモート開発時に別マシ�
 |---|---|
 | 高速・低コストな日常生成と反復 | nanobanana (lite) |
 | 高密度な日本語/多言語テキスト、複雑な指示 | gptimage または nanobanana (pro) — 比較検討 |
-| 2K/4K 高解像度出力 | nanobanana (pro) |
-| 透過背景 | nanobanana (gptimage の gpt-image-2 は非対応) |
-| マスク付きの参照画像編集 | gptimage (--mask 対応) |
+| 2K/4K 高解像度出力 | nanobanana (pro または nb3) |
+| 透過背景 | nanobanana (nb3 のみ。gptimage の gpt-image-2 は非対応) |
+| マスクによる部分編集 | gptimage (--mask) または nanobanana (nb3、--mask) — 比較検討 |
 
 ## 注意事項
 
-- Nano Banana は有償APIであり、画像ごとに課金される。タスクが Pro を必要と
+- Nano Banana は有償APIであり、画像ごとに課金される。タスクが nb3 や Pro を必要と
   しない限り `lite` を優先すること（モデルの選び方を参照）
-- 生成画像には SynthID ウォーターマークが含まれる
+- レイヤー分解では、返ってきたレイヤー1枚ごとに画像1枚分の料金がかかる
+- 生成画像には SynthID ウォーターマークが含まれる。Nano Banana 3 の画像には
+  C2PA のコンテンツ認証情報 (Content Credentials) も付く
 - 生成した図表・インフォグラフィックの事実正確性は使用前に検証すること
 
 ## トラブルシューティング
@@ -145,5 +199,13 @@ ccskill-nanobanana browse --bind 0.0.0.0   # リモート開発時に別マシ�
 |---|---|
 | `command not found: ccskill-nanobanana` | `cd <repo> && ./install.sh`、`~/.local/bin` が PATH にあるか確認 |
 | APIキー関連のエラー | `GEMINI_API_KEY` を設定（環境変数またはリポジトリの `.env`） |
-| `モデル ... は解像度 ... に対応していません` | lite は 1K のみ。`--resolution` を外すか `--model pro` を使う |
+| `モデル ... は解像度 ... に対応していません` | lite は 1K のみ、8K は nb3 のみ。`--resolution` を外すか `--model` を変える |
+| `--background` / `--task` / `--mask` がエラーになる | nb3 専用のオプション。`--model nb3` を付ける |
+| `--thinking` がエラーになる | pro は指定できない。lite は `minimal` / `high` のみ |
+| 透過画像に市松模様が描かれる、輪郭に明るい縁が残る | プロンプトから "checkerboard" や背景を表す語を取り除く |
+| レイヤーの枚数が指示と違う、同じレイヤーが重複する | 指示した枚数どおりに返るとは限らない。重複を削除するか、生成し直す |
+| `--task svg` で PNG しか保存されない | SVG が返らないことがある。生成し直す |
+| 8K への拡大が失敗する | 8K には 2K 以上の入力が必要。先に 2K へ拡大する |
+| `--mask` がエラーになる | マスクは1枚目の `--reference` と同じ画素数の PNG にする (API を呼ぶ前に CLI が確かめる) |
+| マスク編集が API のエラーになる | 編集対象の画像は 512x512 〜 2K にする |
 | 旧スキル `nano-banana-pro` が残っている | `./install.sh` を再実行（旧登録を自動移行する） |
