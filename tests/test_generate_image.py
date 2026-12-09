@@ -1290,6 +1290,15 @@ def _png_file(path: Path, size=(8, 8), mode="RGB", fmt="PNG") -> Path:
     return path
 
 
+def _mpo_file(path: Path) -> Path:
+    """先頭が 8x8 の JPEG で、2枚目を持つ MPO ファイル(iPhone の写真などで Pillow が MPO と判定する形式)"""
+    first = PILImage.new("RGB", (8, 8), (200, 30, 30))
+    first.paste((20, 40, 220), (0, 0, 4, 8))
+    second = PILImage.new("RGB", (12, 6))
+    first.save(path, format="MPO", save_all=True, append_images=[second])
+    return path
+
+
 @pytest.fixture
 def images(tmp_path):
     """編集対象・マスク・参照画像のファイル一式"""
@@ -1299,6 +1308,7 @@ def images(tmp_path):
         "mask": _png_file(tmp_path / "mask.png", mode="L"),
         "mask_small": _png_file(tmp_path / "mask_small.png", size=(4, 4), mode="L"),
         "mask_jpeg": _png_file(tmp_path / "mask.jpg", mode="L", fmt="JPEG"),
+        "base_mpo": _mpo_file(tmp_path / "base_mpo.jpg"),
         "out": tmp_path / "out",
     }
 
@@ -1348,6 +1358,9 @@ class TestTaskAndMaskValidation:
             ({"prompt": "p", "mask": "mask_jpeg", "reference_images": ["base"]}, "PNG"),
             ({"prompt": "p", "mask": "mask_small", "reference_images": ["base"]}, "寸法"),
             ({"prompt": None, "task": "upscale", "mask": "mask", "reference_images": ["base"]}, "--mask"),
+            ({"prompt": "p", "task": "svg", "mask": "mask", "reference_images": ["base"]}, "--mask"),
+            ({"prompt": "p", "reference_images": ["other"] * 15}, "14"),
+            ({"prompt": "p", "mask": "mask", "reference_images": ["base"] * 14}, "14"),
         ],
     )
     @patch("generate_image.genai")
@@ -1542,3 +1555,59 @@ class TestResponseEdgeCases:
         assert sorted(p.name for p in images["out"].iterdir() if p.suffix == ".png") == [
             Path(result[0]).name
         ]  # 空ファイルを確保していない
+
+
+class TestInputLimitAndMpo:
+    """入力画像の上限と MPO の編集対象 (issue 039 の追加修正)"""
+
+    @patch("generate_image.genai")
+    def test_14_images_including_mask_is_accepted(self, mock_genai, images):
+        """参照画像 13 枚とマスクの合計 14 枚までは送れる"""
+        mock_client = _mock_client_with_parts(mock_genai, [_bytes_part(b"x")])
+
+        _call(images, prompt="p", mask="mask", reference_images=["base"] * 13)
+
+        mock_client.models.generate_content.assert_called_once()
+
+    @patch("generate_image.genai")
+    def test_mpo_base_image_sent_as_png_of_first_frame(self, mock_genai, images):
+        """MPO の編集対象は、先頭の画像を PNG に変換して送る(画素と寸法は変わらない)"""
+        mock_client = _mock_client_with_parts(mock_genai, [_bytes_part(b"x")])
+
+        _call(images, prompt="p", mask="mask", reference_images=["base_mpo"])
+
+        base = mock_client.models.generate_content.call_args.kwargs["contents"][0]
+        assert base.image_metadata.reference_type == types.ImageReferenceType.BASE_IMAGE
+        assert base.inline_data.mime_type == "image/png"
+        with PILImage.open(io.BytesIO(base.inline_data.data)) as sent, \
+                PILImage.open(images["base_mpo"]) as original:
+            assert sent.format == "PNG"
+            assert sent.size == original.size == (8, 8)
+            assert sent.convert("RGB").tobytes() == original.convert("RGB").tobytes()
+
+    @patch("generate_image.genai")
+    def test_jpeg_base_image_sent_as_is(self, mock_genai, images, tmp_path):
+        """PNG / JPEG / WEBP の編集対象は従来どおりバイト列のまま送る"""
+        jpeg = _png_file(tmp_path / "base.jpg", fmt="JPEG")
+        images["base_jpeg"] = jpeg
+        mock_client = _mock_client_with_parts(mock_genai, [_bytes_part(b"x")])
+
+        _call(images, prompt="p", mask="mask", reference_images=["base_jpeg"])
+
+        base = mock_client.models.generate_content.call_args.kwargs["contents"][0]
+        assert base.inline_data.mime_type == "image/jpeg"
+        assert base.inline_data.data == jpeg.read_bytes()
+
+    def test_main_rejects_15_references(self, monkeypatch, tmp_path):
+        """main() から呼んでも上限が効く(検証は generate_image 側で行う)"""
+        ref = _png_file(tmp_path / "r.png")
+        argv = ["generate_image.py", "p", "--output", str(tmp_path / "out")]
+        for _ in range(15):
+            argv += ["--reference", str(ref)]
+        monkeypatch.setattr(sys, "argv", argv)
+
+        with patch("generate_image.genai") as mock_genai:
+            with pytest.raises(SystemExit) as exc:
+                main()
+        assert exc.value.code == 1
+        mock_genai.Client.assert_not_called()

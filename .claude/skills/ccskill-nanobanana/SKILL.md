@@ -213,7 +213,7 @@ Run `ccskill-nanobanana doctor` first. Common issues:
 | `モデル ... は思考の深さ ... に対応していません` | pro does not accept `--thinking`; lite accepts only `minimal` / `high` |
 | `--task upscale では ...` | Upscale takes only images: give at least one `--reference`, and drop the prompt, `--aspect`, and `--mask` |
 | `--task svg では --mask を指定できません` | SVG output cannot use a mask; drop one of them |
-| `--mask を使うときは、...` / `--mask には PNG を指定してください` / `マスクの寸法 ... と違います` / `マスク編集の編集対象は PNG / JPEG / WEBP にしてください` | The first `--reference` is the image being edited (PNG/JPEG/WebP); the mask must be a PNG of exactly the same pixel size |
+| `--mask を使うときは、...` / `--mask には PNG を指定してください` / `マスクの寸法 ... と違います` / `マスク編集の編集対象は ... にしてください` | The first `--reference` is the image being edited (PNG/JPEG/WebP); the mask must be a PNG of exactly the same pixel size |
 | Mask edit fails at the API | The image being edited must be between 512x512 and 2K |
 | `[Error] 応答に内容がありませんでした（finish_reason=... / ...）` | The response was blocked or stopped; the reason is in the parentheses. Rewrite the prompt. Transparent outputs are blocked more often than opaque ones |
 | Transparent image has a painted checkerboard or light fringe | Remove "checkerboard" and any background words from the prompt |

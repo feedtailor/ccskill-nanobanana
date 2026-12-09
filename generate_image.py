@@ -23,6 +23,7 @@ Google Nano Banana シリーズ（Gemini Image API）を使用して画像を生
 """
 
 import argparse
+import io
 import json
 import os
 import shutil
@@ -100,12 +101,19 @@ TASKS = {
     "upscale": types.ImageTask.UPSCALE,  # 入力画像の拡大
 }
 
-# マスク編集で編集対象として送れる画像形式（Pillow の形式名 → MIME タイプ）
+# マスク編集で編集対象としてバイト列のまま送る画像形式（Pillow の形式名 → MIME タイプ）
 BASE_IMAGE_MIME = {
     "PNG": "image/png",
     "JPEG": "image/jpeg",
     "WEBP": "image/webp",
 }
+# 編集対象として受け付けるが、先頭の画像を PNG に変換して送る形式。
+# MPO（iPhone の写真などで Pillow がこう判定する JPEG の拡張形式）は、API がそのまま受け付けるか
+# 確かめられないため、マスクを使わない経路の SDK（pil_to_blob）と同じく PNG にする
+PNG_CONVERTED_FORMATS = frozenset({"MPO"})
+
+# 1回に送れる入力画像（参照画像とマスクの合計）の上限
+MAX_INPUT_IMAGES = 14
 
 # google-genai 3.0.0 で既定の API バージョンが v1 になった。
 # Nano Banana 3 の新機能(透過・レイヤー・8K 等)は v1beta で提供されるため明示する
@@ -184,6 +192,12 @@ def validate_inputs(
     aspect_ratio: str | None,
 ) -> str | None:
     """プロンプト・タスク・マスク・参照画像・縦横比の組み合わせを検証する"""
+    input_count = len(reference_images or []) + (1 if mask is not None else 0)
+    if input_count > MAX_INPUT_IMAGES:
+        return (
+            f"参照画像とマスクは合わせて最大{MAX_INPUT_IMAGES}枚までです"
+            f"（指定: {input_count}枚）"
+        )
     if task == "upscale":
         if prompt is not None:
             return "--task upscale ではプロンプトを指定できません（画像だけを送ります）"
@@ -195,6 +209,8 @@ def validate_inputs(
             return "--task upscale では --mask を指定できません"
     elif not prompt:
         return "プロンプトを指定してください"
+    if task == "svg" and mask is not None:
+        return "--task svg では --mask を指定できません"
     if mask is not None and not reference_images:
         return "--mask を使うときは、編集対象の画像を1枚目の --reference で指定してください"
     return None
@@ -218,9 +234,10 @@ def validate_mask(mask_path: str, base_path: str) -> str | None:
             f"マスクの寸法 {mask_size[0]}x{mask_size[1]} が、編集対象 {base_path} の寸法 "
             f"{base_size[0]}x{base_size[1]} と違います"
         )
-    if base_format not in BASE_IMAGE_MIME:
+    if base_format not in BASE_IMAGE_MIME and base_format not in PNG_CONVERTED_FORMATS:
         return (
-            f"マスク編集の編集対象は {' / '.join(BASE_IMAGE_MIME)} にしてください"
+            "マスク編集の編集対象は "
+            f"{' / '.join([*BASE_IMAGE_MIME, *sorted(PNG_CONVERTED_FORMATS)])} にしてください"
             f"（{base_path} は {base_format}）"
         )
     return None
@@ -229,11 +246,19 @@ def validate_mask(mask_path: str, base_path: str) -> str | None:
 def image_part_with_role(
     path: str, reference_type: types.ImageReferenceType
 ) -> types.Part:
-    """画像ファイルを変換せずに読み込み、マスク編集での役割（BASE_IMAGE / MASK）を付けた Part にする"""
+    """画像ファイルを読み込み、マスク編集での役割（BASE_IMAGE / MASK）を付けた Part にする
+
+    PNG / JPEG / WEBP はバイト列のまま送る。MPO は先頭の画像を PNG に変換して送る（画素は変わらない）
+    """
     with Image.open(path) as image:
-        mime_type = BASE_IMAGE_MIME[image.format]
+        if image.format in PNG_CONVERTED_FORMATS:
+            buffer = io.BytesIO()
+            image.save(buffer, format="PNG")  # 開いた直後は先頭の画像
+            data, mime_type = buffer.getvalue(), "image/png"
+        else:
+            data, mime_type = Path(path).read_bytes(), BASE_IMAGE_MIME[image.format]
     return types.Part(
-        inline_data=types.Blob(data=Path(path).read_bytes(), mime_type=mime_type),
+        inline_data=types.Blob(data=data, mime_type=mime_type),
         image_metadata=types.ImageMetadata(reference_type=reference_type),
     )
 
@@ -464,7 +489,7 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
         type=str,
         action="append",
         default=[],
-        help="参照画像のパス（複数指定可能、最大14枚）"
+        help=f"参照画像のパス（複数指定可能。--mask と合わせて最大{MAX_INPUT_IMAGES}枚）"
     )
     return parser.parse_args(args)
 
@@ -523,7 +548,7 @@ def generate_image(
         aspect_ratio: アスペクト比 (例: 1:1, 16:9)。None なら参照画像があれば送らず、
             なければ既定の 16:9
         output_dir: 出力ディレクトリ
-        reference_images: 参照画像のパスリスト（最大14枚）
+        reference_images: 参照画像のパスリスト（mask と合わせて最大14枚）
         model: モデルエイリアス (lite/pro/nb3) またはモデルID
         thinking: 思考の深さ (minimal/medium/high)。None なら送らずモデルの既定に任せる
         background: 背景 (auto/transparent/opaque)。None なら送らない。nb3 のみ
@@ -707,11 +732,6 @@ def generate_image(
 def main():
     """メイン関数"""
     args = parse_args()
-
-    # 参照画像の数をチェック
-    if args.reference and len(args.reference) > 14:
-        print("[Error] 参照画像は最大14枚までです")
-        sys.exit(1)
 
     try:
         result = generate_image(
