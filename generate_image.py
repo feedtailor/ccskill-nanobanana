@@ -5,12 +5,16 @@ ccskill-nanobanana 画像生成スクリプト
 Google Nano Banana シリーズ（Gemini Image API）を使用して画像を生成します。
 - Nano Banana 2 Lite (gemini-3.1-flash-lite-image): 低コスト・高速（デフォルト）
 - Nano Banana Pro (gemini-3-pro-image): 高品質・高解像度（最大 4K）
-- Nano Banana 3 (gemini-nano-banana-3): 最大 8K。思考の深さを minimal / medium / high から選べる。透過背景に対応
+- Nano Banana 3 (gemini-nano-banana-3): 最大 8K。思考の深さを minimal / medium / high から選べる。
+  透過背景、編集できる SVG、拡大、マスクによる部分編集に対応
 
 使用方法:
     python generate_image.py "プロンプト" [--model lite|pro|nb3] [--resolution 1K] [--aspect 1:1]
     python generate_image.py "プロンプト" --model nb3 --resolution 8K --thinking high
     python generate_image.py "ロゴ" --model nb3 --background transparent
+    python generate_image.py "イベントのポスター" --model nb3 --task svg
+    python generate_image.py --model nb3 --task upscale --reference small.png --resolution 4K
+    python generate_image.py "空を夕焼けに" --model nb3 --reference photo.png --mask mask.png
     python generate_image.py "背景を変更" --reference original.png
 
 環境変数:
@@ -80,12 +84,27 @@ BACKGROUNDS = ["auto", "transparent", "opaque"]
 MODEL_FEATURES: dict[str, frozenset[str]] = {
     "gemini-3.1-flash-lite-image": frozenset(),
     "gemini-3-pro-image": frozenset(),
-    "gemini-nano-banana-3": frozenset({"background"}),
+    "gemini-nano-banana-3": frozenset({"background", "task", "mask"}),
 }
 
 # 機能名とエラーメッセージに出すオプション名の対応
 FEATURE_OPTIONS = {
     "background": "--background",
+    "task": "--task",
+    "mask": "--mask",
+}
+
+# --task の値と SDK の ImageTask の対応
+TASKS = {
+    "svg": types.ImageTask.SVG_LAYERING,  # 編集できるレイヤー付き SVG
+    "upscale": types.ImageTask.UPSCALE,  # 入力画像の拡大
+}
+
+# マスク編集で編集対象として送れる画像形式（Pillow の形式名 → MIME タイプ）
+BASE_IMAGE_MIME = {
+    "PNG": "image/png",
+    "JPEG": "image/jpeg",
+    "WEBP": "image/webp",
 }
 
 # google-genai 3.0.0 で既定の API バージョンが v1 になった。
@@ -99,6 +118,7 @@ MIME_TO_EXT = {
     "image/png": ".png",
     "image/jpeg": ".jpg",
     "image/webp": ".webp",
+    "image/svg+xml": ".svg",
 }
 
 # ギャラリーストア（全プロジェクト横断の生成画像蓄積先）
@@ -111,10 +131,10 @@ def resolve_model(model: str) -> str:
     return MODEL_ALIASES.get(model, model)
 
 
-def validate_resolution(model_id: str, resolution: str) -> str | None:
+def validate_resolution(model_id: str, resolution: str | None) -> str | None:
     """モデルと解像度の組み合わせを検証する。問題なければNone、問題があればエラーメッセージを返す"""
     supported = MODEL_RESOLUTIONS.get(model_id)
-    if supported is None:
+    if resolution is None or supported is None:
         # 未知のモデルIDは検証しない（新モデルを妨げないため）
         return None
     if resolution not in supported:
@@ -154,6 +174,85 @@ def validate_feature(model_id: str, feature: str, value: object) -> str | None:
     if feature not in supported:
         return f"モデル {model_id} は {FEATURE_OPTIONS[feature]} の指定に対応していません"
     return None
+
+
+def validate_inputs(
+    prompt: str | None,
+    task: str | None,
+    mask: str | None,
+    reference_images: list[str] | None,
+    aspect_ratio: str | None,
+) -> str | None:
+    """プロンプト・タスク・マスク・参照画像・縦横比の組み合わせを検証する"""
+    if task == "upscale":
+        if prompt is not None:
+            return "--task upscale ではプロンプトを指定できません（画像だけを送ります）"
+        if not reference_images:
+            return "--task upscale では拡大する画像を --reference で1枚以上指定してください"
+        if aspect_ratio is not None:
+            return "--task upscale では --aspect を指定できません（入力画像の縦横比のまま拡大します）"
+        if mask is not None:
+            return "--task upscale では --mask を指定できません"
+    elif not prompt:
+        return "プロンプトを指定してください"
+    if mask is not None and not reference_images:
+        return "--mask を使うときは、編集対象の画像を1枚目の --reference で指定してください"
+    return None
+
+
+def validate_mask(mask_path: str, base_path: str) -> str | None:
+    """マスクが PNG で、編集対象（1枚目の参照画像）と同じ寸法であることを検証する"""
+    if not Path(mask_path).exists():
+        return f"マスク画像が見つかりません: {mask_path}"
+    try:
+        with Image.open(mask_path) as mask_image:
+            mask_format, mask_size = mask_image.format, mask_image.size
+        with Image.open(base_path) as base_image:
+            base_format, base_size = base_image.format, base_image.size
+    except OSError as e:
+        return f"画像を開けませんでした: {e}"
+    if mask_format != "PNG":
+        return f"--mask には PNG を指定してください（{mask_path} は {mask_format}）"
+    if mask_size != base_size:
+        return (
+            f"マスクの寸法 {mask_size[0]}x{mask_size[1]} が、編集対象 {base_path} の寸法 "
+            f"{base_size[0]}x{base_size[1]} と違います"
+        )
+    if base_format not in BASE_IMAGE_MIME:
+        return (
+            f"マスク編集の編集対象は {' / '.join(BASE_IMAGE_MIME)} にしてください"
+            f"（{base_path} は {base_format}）"
+        )
+    return None
+
+
+def image_part_with_role(
+    path: str, reference_type: types.ImageReferenceType
+) -> types.Part:
+    """画像ファイルを変換せずに読み込み、マスク編集での役割（BASE_IMAGE / MASK）を付けた Part にする"""
+    with Image.open(path) as image:
+        mime_type = BASE_IMAGE_MIME[image.format]
+    return types.Part(
+        inline_data=types.Blob(data=Path(path).read_bytes(), mime_type=mime_type),
+        image_metadata=types.ImageMetadata(reference_type=reference_type),
+    )
+
+
+def describe_block_reason(response: types.GenerateContentResponse) -> str:
+    """応答が空のときに、分かる範囲でブロックや停止の理由を文字列にする"""
+    reasons = []
+    feedback = response.prompt_feedback
+    if feedback is not None and feedback.block_reason is not None:
+        reasons.append(f"block_reason={feedback.block_reason.value}")
+        if feedback.block_reason_message:
+            reasons.append(feedback.block_reason_message)
+    if response.candidates:
+        candidate = response.candidates[0]
+        if candidate.finish_reason is not None:
+            reasons.append(f"finish_reason={candidate.finish_reason.value}")
+        if candidate.finish_message:
+            reasons.append(candidate.finish_message)
+    return f"（{' / '.join(reasons)}）" if reasons else ""
 
 
 def get_gallery_dir() -> Path:
@@ -231,15 +330,17 @@ def store_in_gallery(image_path: Path, metadata: dict) -> Path:
 
 
 def build_metadata(
-    prompt: str,
+    prompt: str | None,
     model: str,
     model_id: str,
-    resolution: str,
-    aspect_ratio: str,
+    resolution: str | None,
+    aspect_ratio: str | None,
     reference_images: list[str] | None,
     mime_type: str,
     thinking_level: str | None = None,
     background: str | None = None,
+    task: str | None = None,
+    mask: str | None = None,
 ) -> dict:
     """生成条件を記録するメタデータを構築する"""
     metadata = {
@@ -256,6 +357,10 @@ def build_metadata(
         metadata["thinking_level"] = thinking_level
     if background is not None:
         metadata["background"] = background
+    if task is not None:
+        metadata["task"] = task
+    if mask is not None:
+        metadata["mask"] = mask
     return metadata
 
 
@@ -277,7 +382,9 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "prompt",
         type=str,
-        help="画像生成のプロンプト"
+        nargs="?",
+        default=None,
+        help="画像生成のプロンプト（--task upscale のときは指定しない）"
     )
     parser.add_argument(
         "--model",
@@ -295,7 +402,7 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
         choices=["1K", "2K", "4K", "8K"],
         help=(
             "出力解像度。lite は 1K のみ、pro は 4K まで、nb3 は 8K まで "
-            "(デフォルト: lite=1K, pro=2K, nb3=1K)"
+            "(デフォルト: lite=1K, pro=2K, nb3=1K。--task 指定時は送らずに API の既定 2K に任せる)"
         )
     )
     parser.add_argument(
@@ -319,10 +426,32 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
         )
     )
     parser.add_argument(
+        "--task",
+        type=str,
+        default=None,
+        choices=list(TASKS),
+        help=(
+            "svg: 編集できるレイヤー付き SVG とプレビュー PNG を生成する。"
+            "upscale: --reference の画像を拡大する（プロンプトは指定しない）。nb3 のみ対応"
+        )
+    )
+    parser.add_argument(
+        "--mask",
+        type=str,
+        default=None,
+        help=(
+            "マスク画像（PNG）。白い部分だけを編集する。1枚目の --reference が編集対象で、"
+            "マスクはそれと同じ寸法にする。nb3 のみ対応"
+        )
+    )
+    parser.add_argument(
         "--aspect",
         type=str,
-        default=DEFAULT_ASPECT_RATIO,
-        help=f"アスペクト比 (デフォルト: {DEFAULT_ASPECT_RATIO})"
+        default=None,
+        help=(
+            f"アスペクト比 (デフォルト: --reference があれば送らずに参照画像の比率に任せ、"
+            f"なければ {DEFAULT_ASPECT_RATIO}。--task upscale では指定不可)"
+        )
     )
     parser.add_argument(
         "--output",
@@ -373,40 +502,51 @@ def reserve_output_paths(output_dir: str, mime_types: list[str]) -> list[Path]:
 
 
 def generate_image(
-    prompt: str,
+    prompt: str | None,
     resolution: str | None = None,
-    aspect_ratio: str = DEFAULT_ASPECT_RATIO,
+    aspect_ratio: str | None = None,
     output_dir: str = DEFAULT_OUTPUT_DIR,
     reference_images: list[str] | None = None,
     model: str = DEFAULT_MODEL,
     thinking: str | None = None,
     background: str | None = None,
+    task: str | None = None,
+    mask: str | None = None,
 ) -> list[str]:
     """
     Nano Banana (Gemini Image) APIで画像を生成する
 
     Args:
-        prompt: 画像生成のプロンプト
+        prompt: 画像生成のプロンプト。task が upscale のときは None
         resolution: 出力解像度 (1K, 2K, 4K, 8K)。None ならモデル別デフォルト
-        aspect_ratio: アスペクト比 (例: 1:1, 16:9)
+            （task 指定時は送らずに API の既定に任せる）
+        aspect_ratio: アスペクト比 (例: 1:1, 16:9)。None なら参照画像があれば送らず、
+            なければ既定の 16:9
         output_dir: 出力ディレクトリ
         reference_images: 参照画像のパスリスト（最大14枚）
         model: モデルエイリアス (lite/pro/nb3) またはモデルID
         thinking: 思考の深さ (minimal/medium/high)。None なら送らずモデルの既定に任せる
         background: 背景 (auto/transparent/opaque)。None なら送らない。nb3 のみ
+        task: svg（レイヤー付き SVG）/ upscale（参照画像の拡大）。nb3 のみ
+        mask: マスク画像（PNG）のパス。1枚目の参照画像を編集対象とする。nb3 のみ
 
     Returns:
         保存した画像のファイルパスの一覧（応答の出力順）。失敗時は空リスト
     """
     model_id = resolve_model(model)
 
-    # 解像度の解決とモデル別バリデーション
-    if resolution is None:
+    # 解像度の解決（--task 指定時は送らずに API の既定に任せる）
+    if resolution is None and task is None:
         resolution = MODEL_DEFAULT_RESOLUTION.get(model_id, FALLBACK_RESOLUTION)
+
+    # モデル別の対応と、入力の組み合わせの検証
     error = (
         validate_resolution(model_id, resolution)
         or validate_thinking(model_id, thinking)
         or validate_feature(model_id, "background", background)
+        or validate_feature(model_id, "task", task)
+        or validate_feature(model_id, "mask", mask)
+        or validate_inputs(prompt, task, mask, reference_images, aspect_ratio)
     )
     if error:
         print(f"[Error] {error}")
@@ -419,6 +559,17 @@ def generate_image(
                 print(f"[Error] 参照画像が見つかりません: {image_path}")
                 return []
 
+    # マスクの形式と寸法の確認
+    if mask is not None:
+        error = validate_mask(mask, reference_images[0])
+        if error:
+            print(f"[Error] {error}")
+            return []
+
+    # 縦横比の解決（参照画像があれば送らずに参照画像の比率に任せる）
+    if aspect_ratio is None and not reference_images:
+        aspect_ratio = DEFAULT_ASPECT_RATIO
+
     client = genai.Client(
         http_options=types.HttpOptions(
             api_version=API_VERSION, timeout=REQUEST_TIMEOUT_MS
@@ -426,12 +577,21 @@ def generate_image(
     )
 
     # コンテンツの構築
-    if reference_images:
+    if task == "upscale":
+        # 拡大は画像だけを送る（テキストを含めると HTTP 400）
+        contents: list | str = [Image.open(path) for path in reference_images]
+    elif mask is not None:
+        # マスク編集: 編集対象（BASE_IMAGE）→ マスク（MASK）→ 残りの参照画像 → プロンプト
+        base_path, *other_paths = reference_images
+        contents = [
+            image_part_with_role(base_path, types.ImageReferenceType.BASE_IMAGE),
+            image_part_with_role(mask, types.ImageReferenceType.MASK),
+            *[Image.open(path) for path in other_paths],
+            prompt,
+        ]
+    elif reference_images:
         # 参照画像がある場合はリストで渡す
-        contents: list = []
-        for image_path in reference_images:
-            img = Image.open(image_path)
-            contents.append(img)
+        contents = [Image.open(path) for path in reference_images]
         contents.append(prompt)
     else:
         # 参照画像がない場合はプロンプトのみ
@@ -451,6 +611,7 @@ def generate_image(
                     if background is not None
                     else None
                 ),
+                task=TASKS[task] if task is not None else None,
             ),
             thinking_config=(
                 types.ThinkingConfig(
@@ -462,30 +623,46 @@ def generate_image(
         )
     )
 
-    # レスポンスから保存する画像パートを出力順に集める
-    image_parts = []
-    for part in response.parts:
+    # 応答が空（ブロックされた場合など）なら理由を表示して終える
+    parts = response.parts
+    if not parts:
+        print(f"[Error] 応答に内容がありませんでした{describe_block_reason(response)}")
+        return []
+
+    # レスポンスから保存する画像を出力順に集める
+    images = []
+    for part in parts:
         if part.thought:
             # 思考途中のパート（下書き画像など）は保存しない
             continue
         if part.text is not None:
             print(f"[Info] {part.text}")
         elif part.inline_data is not None:
-            image_parts.append(part)
+            # as_image() はデータが空か MIME が image/ でないと None を返す
+            image = part.as_image()
+            if image is None:
+                print(
+                    "[Warning] 画像データのないパートを読み飛ばしました"
+                    f"（MIME: {part.inline_data.mime_type}）"
+                )
+                continue
+            images.append((part.inline_data.mime_type, image))
 
-    if not image_parts:
+    if not images:
         print("[Warning] レスポンスに画像が含まれていませんでした")
         return []
 
     # APIが返す画像の実際のMIMEタイプを検出
-    mime_types = [part.inline_data.mime_type or "image/png" for part in image_parts]
+    mime_types = [mime_type for mime_type, _ in images]
+    if task == "svg" and "image/svg+xml" not in mime_types:
+        print("[Info] SVG は返りませんでした。返ってきた画像だけを保存します")
     output_paths = reserve_output_paths(output_dir, mime_types)
 
     # 先に全画像を書き込む（後続のメタデータ・ギャラリーの処理が失敗しても画像本体は残すため）。
     # SDK の Image.save() は受け取ったバイト列をそのまま書き込む（PIL で再エンコードしない）
-    # ため、透過 PNG のアルファチャンネルも保たれる
-    for part, output_path in zip(image_parts, output_paths):
-        part.as_image().save(str(output_path))
+    # ため、透過 PNG のアルファチャンネルや SVG もそのまま保たれる
+    for (_, image), output_path in zip(images, output_paths):
+        image.save(str(output_path))
 
     # 生成条件（同じ生成の画像は同じ時刻・同じ group_id）
     base_metadata = build_metadata(
@@ -498,8 +675,10 @@ def generate_image(
         mime_type=mime_types[0],
         thinking_level=thinking,
         background=background,
+        task=task,
+        mask=mask,
     )
-    part_count = len(image_parts)
+    part_count = len(images)
     group_id = uuid.uuid4().hex if part_count > 1 else None
 
     saved_paths = []
@@ -544,6 +723,8 @@ def main():
             model=args.model,
             thinking=args.thinking,
             background=args.background,
+            task=args.task,
+            mask=args.mask,
         )
         if not result:
             sys.exit(1)

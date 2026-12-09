@@ -56,7 +56,7 @@ class TestParseArgs:
         args = parse_args(["猫がピアノを弾いている"])
         assert args.prompt == "猫がピアノを弾いている"
         assert args.resolution is None  # モデル別デフォルトに解決される
-        assert args.aspect == DEFAULT_ASPECT_RATIO
+        assert args.aspect is None  # 参照画像の有無で generate_image が解決する
         assert args.output == DEFAULT_OUTPUT_DIR
         assert args.model == DEFAULT_MODEL
 
@@ -212,9 +212,7 @@ class TestClientConfig:
         """v1beta を明示し、8K・レイヤー分解用に 300 秒以上のタイムアウトを設定する"""
         mock_client = Mock()
         mock_genai.Client.return_value = mock_client
-        mock_response = Mock()
-        mock_response.parts = []
-        mock_client.models.generate_content.return_value = mock_response
+        mock_client.models.generate_content.return_value = types.GenerateContentResponse()
 
         with tempfile.TemporaryDirectory() as tmpdir:
             generate_image(prompt="テスト", output_dir=tmpdir)
@@ -1285,3 +1283,262 @@ class TestMainExitAndOutput:
         with pytest.raises(SystemExit) as exc:
             main()
         assert exc.value.code == 1
+
+
+def _png_file(path: Path, size=(8, 8), mode="RGB", fmt="PNG") -> Path:
+    PILImage.new(mode, size).save(path, format=fmt)
+    return path
+
+
+@pytest.fixture
+def images(tmp_path):
+    """編集対象・マスク・参照画像のファイル一式"""
+    return {
+        "base": _png_file(tmp_path / "base.png"),
+        "other": _png_file(tmp_path / "other.png", size=(6, 6)),
+        "mask": _png_file(tmp_path / "mask.png", mode="L"),
+        "mask_small": _png_file(tmp_path / "mask_small.png", size=(4, 4), mode="L"),
+        "mask_jpeg": _png_file(tmp_path / "mask.jpg", mode="L", fmt="JPEG"),
+        "out": tmp_path / "out",
+    }
+
+
+def _call(images, **kwargs):
+    """files の名前をパスに置き換えて generate_image を呼ぶ"""
+    if "reference_images" in kwargs:
+        kwargs["reference_images"] = [str(images[n]) for n in kwargs["reference_images"]]
+    if "mask" in kwargs:
+        kwargs["mask"] = str(images[kwargs["mask"]])
+    kwargs.setdefault("model", "nb3")
+    return generate_image(output_dir=str(images["out"]), **kwargs)
+
+
+class TestTaskAndMaskArgs:
+    """--task / --mask と省略可能なプロンプト (issue 039)"""
+
+    def test_prompt_is_optional_for_upscale(self):
+        args = parse_args(["--task", "upscale", "--reference", "a.png", "--model", "nb3"])
+        assert args.prompt is None
+        assert args.task == "upscale"
+
+    def test_task_and_mask_options(self):
+        args = parse_args(["プロンプト", "--task", "svg", "--mask", "m.png"])
+        assert (args.task, args.mask) == ("svg", "m.png")
+        assert parse_args(["プロンプト"]).task is None
+        assert parse_args(["プロンプト"]).mask is None
+
+    def test_unknown_task_is_rejected(self):
+        with pytest.raises(SystemExit):
+            parse_args(["プロンプト", "--task", "layers"])
+
+
+class TestTaskAndMaskValidation:
+    """受け付けない組み合わせは API を呼ばずにエラー (issue 039)"""
+
+    @pytest.mark.parametrize(
+        "kwargs, message",
+        [
+            ({"prompt": "p", "task": "svg", "model": "lite"}, "--task"),
+            ({"prompt": "p", "mask": "mask", "reference_images": ["base"], "model": "pro"}, "--mask"),
+            ({"prompt": None}, "プロンプト"),
+            ({"prompt": "p", "task": "upscale", "reference_images": ["base"]}, "プロンプト"),
+            ({"prompt": None, "task": "upscale"}, "--reference"),
+            ({"prompt": None, "task": "upscale", "reference_images": ["base"], "aspect_ratio": "1:1"}, "--aspect"),
+            ({"prompt": "p", "mask": "mask"}, "--reference"),
+            ({"prompt": "p", "mask": "mask_jpeg", "reference_images": ["base"]}, "PNG"),
+            ({"prompt": "p", "mask": "mask_small", "reference_images": ["base"]}, "寸法"),
+            ({"prompt": None, "task": "upscale", "mask": "mask", "reference_images": ["base"]}, "--mask"),
+        ],
+    )
+    @patch("generate_image.genai")
+    def test_invalid_combinations(self, mock_genai, images, capsys, kwargs, message):
+        mock_client = _mock_client_with_parts(mock_genai, [_image_part()])
+
+        result = _call(images, **kwargs)
+
+        assert result == []
+        mock_client.models.generate_content.assert_not_called()
+        out = capsys.readouterr().out
+        assert "[Error]" in out and message in out
+
+
+class TestTaskRequests:
+    """--task svg / upscale のリクエスト内容 (issue 039)"""
+
+    @patch("generate_image.genai")
+    def test_svg_request_and_metadata(self, mock_genai, images):
+        mock_client = _mock_client_with_parts(mock_genai, [_bytes_part(b"png")])
+
+        [path] = _call(images, prompt="ポスター", task="svg")
+
+        kwargs = mock_client.models.generate_content.call_args.kwargs
+        image_config = kwargs["config"].image_config
+        assert image_config.task == types.ImageTask.SVG_LAYERING
+        assert image_config.image_size is None  # 省略時は API の既定 (2K) に任せる
+        assert image_config.aspect_ratio == "16:9"
+        assert kwargs["contents"] == "ポスター"
+        meta = json.loads(Path(path + ".json").read_text(encoding="utf-8"))
+        assert meta["task"] == "svg"
+        assert meta["resolution"] is None
+
+    @patch("generate_image.genai")
+    def test_svg_with_explicit_resolution(self, mock_genai, images):
+        mock_client = _mock_client_with_parts(mock_genai, [_bytes_part(b"png")])
+
+        _call(images, prompt="ポスター", task="svg", resolution="4K")
+
+        image_config = mock_client.models.generate_content.call_args.kwargs["config"].image_config
+        assert image_config.image_size == "4K"
+
+    @patch("generate_image.genai")
+    def test_svg_saved_as_bytes_with_preview(self, mock_genai, images):
+        """SVG のパートは Pillow を通さずバイト列のまま .svg で保存され、番号付けの数に入る"""
+        svg = b'<svg xmlns="http://www.w3.org/2000/svg"><text>A</text></svg>'
+        _mock_client_with_parts(
+            mock_genai, [_bytes_part(svg, "image/svg+xml"), _bytes_part(b"preview")]
+        )
+
+        result = _call(images, prompt="ポスター", task="svg")
+
+        assert [Path(r).name[-7:] for r in result] == ["_00.svg", "_01.png"]
+        assert Path(result[0]).read_bytes() == svg
+        assert Path(result[1]).read_bytes() == b"preview"
+
+    @patch("generate_image.genai")
+    def test_svg_missing_is_reported(self, mock_genai, images, capsys):
+        _mock_client_with_parts(mock_genai, [_bytes_part(b"preview")])
+
+        [path] = _call(images, prompt="ポスター", task="svg")
+
+        assert path.endswith(".png")
+        assert "SVG" in capsys.readouterr().out
+
+    @patch("generate_image.genai")
+    def test_upscale_sends_only_images(self, mock_genai, images):
+        """拡大: 画像だけを送り、aspect_ratio・image_size は送らず、入力順に番号付きで保存する"""
+        mock_client = _mock_client_with_parts(
+            mock_genai, [_bytes_part(b"up0"), _bytes_part(b"up1"), _bytes_part(b"up2")]
+        )
+
+        result = _call(images, prompt=None, task="upscale",
+                       reference_images=["base", "other", "mask"])
+
+        kwargs = mock_client.models.generate_content.call_args.kwargs
+        contents = kwargs["contents"]
+        assert len(contents) == 3
+        assert not any(isinstance(c, str) for c in contents)
+        assert [c.size for c in contents] == [(8, 8), (6, 6), (8, 8)]  # 入力順
+        image_config = kwargs["config"].image_config
+        assert image_config.task == types.ImageTask.UPSCALE
+        assert image_config.aspect_ratio is None
+        assert image_config.image_size is None
+
+        assert [Path(r).read_bytes() for r in result] == [b"up0", b"up1", b"up2"]
+        meta = json.loads(Path(result[0] + ".json").read_text(encoding="utf-8"))
+        assert meta["task"] == "upscale"
+        assert meta["prompt"] is None
+        assert meta["aspect_ratio"] is None
+        assert meta["resolution"] is None
+
+
+class TestAspectResolution:
+    """--aspect 省略時の扱い (issue 039)"""
+
+    @patch("generate_image.genai")
+    def test_reference_without_aspect_sends_no_aspect(self, mock_genai, images):
+        mock_client = _mock_client_with_parts(mock_genai, [_bytes_part(b"x")])
+
+        [path] = _call(images, prompt="編集", reference_images=["base"])
+
+        image_config = mock_client.models.generate_content.call_args.kwargs["config"].image_config
+        assert image_config.aspect_ratio is None
+        meta = json.loads(Path(path + ".json").read_text(encoding="utf-8"))
+        assert meta["aspect_ratio"] is None
+
+    @patch("generate_image.genai")
+    def test_no_reference_defaults_to_16_9(self, mock_genai, images):
+        mock_client = _mock_client_with_parts(mock_genai, [_bytes_part(b"x")])
+
+        _call(images, prompt="生成")
+
+        image_config = mock_client.models.generate_content.call_args.kwargs["config"].image_config
+        assert image_config.aspect_ratio == "16:9"
+
+
+class TestMaskRequest:
+    """--mask の送信内容 (issue 039)"""
+
+    @patch("generate_image.genai")
+    def test_mask_contents_order_and_metadata(self, mock_genai, images):
+        mock_client = _mock_client_with_parts(mock_genai, [_bytes_part(b"edited")])
+
+        [path] = _call(images, prompt="空を夕焼けに", mask="mask",
+                       reference_images=["base", "other"])
+
+        contents = mock_client.models.generate_content.call_args.kwargs["contents"]
+        assert len(contents) == 4
+        base, mask, other, prompt = contents
+        assert base.image_metadata.reference_type == types.ImageReferenceType.BASE_IMAGE
+        assert base.inline_data.data == images["base"].read_bytes()
+        assert base.inline_data.mime_type == "image/png"
+        assert mask.image_metadata.reference_type == types.ImageReferenceType.MASK
+        assert mask.inline_data.data == images["mask"].read_bytes()
+        assert mask.inline_data.mime_type == "image/png"
+        assert other.size == (6, 6)  # 2枚目以降は従来どおり PIL 画像のまま
+        assert prompt == "空を夕焼けに"
+
+        meta = json.loads(Path(path + ".json").read_text(encoding="utf-8"))
+        assert meta["mask"] == str(images["mask"])
+        assert "task" not in meta
+
+
+class TestResponseEdgeCases:
+    """ブロックされた応答・空の画像パート (issue 039)"""
+
+    @pytest.mark.parametrize(
+        "response, reason",
+        [
+            (
+                types.GenerateContentResponse(
+                    prompt_feedback=types.GenerateContentResponsePromptFeedback(
+                        block_reason=types.BlockedReason.SAFETY
+                    )
+                ),
+                "SAFETY",
+            ),
+            (
+                types.GenerateContentResponse(
+                    candidates=[types.Candidate(
+                        finish_reason=types.FinishReason.IMAGE_SAFETY,
+                        finish_message="blocked by image safety",
+                    )]
+                ),
+                "IMAGE_SAFETY",
+            ),
+        ],
+    )
+    @patch("generate_image.genai")
+    def test_blocked_response_is_error_with_reason(self, mock_genai, images, capsys, response, reason):
+        mock_client = Mock()
+        mock_genai.Client.return_value = mock_client
+        mock_client.models.generate_content.return_value = response
+
+        result = _call(images, prompt="テスト", background="transparent")
+
+        assert result == []
+        out = capsys.readouterr().out
+        assert "[Error]" in out and reason in out
+
+    @patch("generate_image.genai")
+    def test_empty_image_part_is_skipped(self, mock_genai, images):
+        _mock_client_with_parts(
+            mock_genai, [_bytes_part(b""), _bytes_part(b"real")]
+        )
+
+        result = _call(images, prompt="テスト")
+
+        assert [Path(r).read_bytes() for r in result] == [b"real"]
+        assert Path(result[0]).name.count("_") == 1  # 1枚扱いで番号なし
+        assert sorted(p.name for p in images["out"].iterdir() if p.suffix == ".png") == [
+            Path(result[0]).name
+        ]  # 空ファイルを確保していない
