@@ -56,6 +56,12 @@ MODEL_DEFAULT_RESOLUTION = {
 }
 FALLBACK_RESOLUTION = "1K"
 
+# google-genai 3.0.0 で既定の API バージョンが v1 になった。
+# Nano Banana 3 の新機能(透過・レイヤー・8K 等)は v1beta で提供されるため明示する
+API_VERSION = "v1beta"
+# 8K・レイヤー分解・SVG は数分かかるため、公式推奨の 300 秒以上にする(ミリ秒)
+REQUEST_TIMEOUT_MS = 600_000
+
 # MIMEタイプから拡張子へのマッピング
 MIME_TO_EXT = {
     "image/png": ".png",
@@ -291,7 +297,11 @@ def generate_image(
                 print(f"[Error] 参照画像が見つかりません: {image_path}")
                 return None
 
-    client = genai.Client()
+    client = genai.Client(
+        http_options=types.HttpOptions(
+            api_version=API_VERSION, timeout=REQUEST_TIMEOUT_MS
+        )
+    )
 
     # コンテンツの構築
     if reference_images:

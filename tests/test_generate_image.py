@@ -188,6 +188,32 @@ class TestGenerateImage:
                 )
 
 
+class TestClientConfig:
+    """SDK 3.x 対応のクライアント設定 (issue 035)"""
+
+    def test_installed_sdk_is_3_8_or_later(self):
+        """venv の google-genai が 3.8.0 以上(新機能の型が使える)"""
+        import google.genai
+        major, minor = (int(x) for x in google.genai.__version__.split(".")[:2])
+        assert (major, minor) >= (3, 8)
+
+    @patch("generate_image.genai")
+    def test_client_uses_v1beta_and_long_timeout(self, mock_genai):
+        """v1beta を明示し、8K・レイヤー分解用に 300 秒以上のタイムアウトを設定する"""
+        mock_client = Mock()
+        mock_genai.Client.return_value = mock_client
+        mock_response = Mock()
+        mock_response.parts = []
+        mock_client.models.generate_content.return_value = mock_response
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            generate_image(prompt="テスト", output_dir=tmpdir)
+
+        http_options = mock_genai.Client.call_args.kwargs["http_options"]
+        assert http_options.api_version == "v1beta"
+        assert http_options.timeout >= 300_000  # ミリ秒
+
+
 class TestReferenceImageOption:
     """参照画像オプションのテスト"""
 

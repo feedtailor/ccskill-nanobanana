@@ -114,12 +114,12 @@ cmd_doctor() {
     echo "Environment:"
 
     local python="$CCSKILL_NANOBANANA_DIR/venv/bin/python"
-    if [ -x "$python" ] && "$python" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
+    if [ -x "$python" ] && "$python" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
         local pyver
         pyver="$("$python" -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>/dev/null)"
         echo -e "  $ok Python venv ($pyver)"
     else
-        echo -e "  $ng Python venv (>= 3.10)  → cd $CCSKILL_NANOBANANA_DIR && ./install.sh"
+        echo -e "  $ng Python venv (>= 3.11)  → cd $CCSKILL_NANOBANANA_DIR && ./install.sh"
         hard_fail=1
     fi
 

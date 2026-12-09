@@ -146,6 +146,69 @@ class TestMigrationFromV1:
         assert (unrelated / "keep.txt").exists()
 
 
+def _make_fake_repo(tmp_path: Path, old_venv: bool) -> Path:
+    """install.sh とディスパッチャを複製した疑似リポジトリを作る。
+    実リポジトリの venv に触れずに venv の作り直しを検証するため。
+    old_venv=True なら、バージョン判定に失敗する(= 3.11 未満を模した)venv を置く"""
+    repo = tmp_path / "fake_repo"
+    skill_dir = repo / ".claude/skills/ccskill-nanobanana"
+    skill_dir.mkdir(parents=True)
+    (skill_dir / "SKILL.md").write_text("# skill")
+    for name in ("install.sh", "ccskill-nanobanana", "requirements.txt"):
+        target = repo / name
+        target.write_bytes((REPO_DIR / name).read_bytes())
+        target.chmod(0o755)
+    if old_venv:
+        bin_dir = repo / "venv/bin"
+        bin_dir.mkdir(parents=True)
+        stub = bin_dir / "python"
+        # どのバージョン判定にも失敗する python(= 古い venv)
+        stub.write_text("#!/bin/bash\nexit 1\n")
+        stub.chmod(0o755)
+        (repo / "venv/OLD_VENV_MARKER").write_text("old")
+    return repo
+
+
+class TestPythonRequirement:
+    """google-genai 3.8.0 以上は Python 3.11 以上が必要 (issue 035)"""
+
+    def test_requirements_pin_genai_3_8(self):
+        """requirements.txt が google-genai 3.8.0 以上を要求する"""
+        lines = (REPO_DIR / "requirements.txt").read_text().splitlines()
+        assert "google-genai>=3.8.0" in lines
+
+    def test_old_venv_is_recreated(self, tmp_path):
+        """3.11 未満の既存 venv は作り直される"""
+        repo = _make_fake_repo(tmp_path, old_venv=True)
+        home = tmp_path / "home"
+        home.mkdir()
+        proc = subprocess.run(
+            ["bash", str(repo / "install.sh")],
+            capture_output=True, text=True, env=_env(home), cwd=repo, timeout=120,
+        )
+        assert proc.returncode == 0, f"stdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+        assert not (repo / "venv/OLD_VENV_MARKER").exists()
+        check = subprocess.run(
+            [str(repo / "venv/bin/python"), "-c",
+             "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)"],
+            capture_output=True,
+        )
+        assert check.returncode == 0, "作り直した venv の Python が 3.11 未満"
+        assert "3.11" in proc.stdout
+
+    def test_doctor_requires_3_11(self, tmp_path):
+        """doctor は 3.11 未満の venv を不合格として 3.11 を案内する"""
+        repo = _make_fake_repo(tmp_path, old_venv=True)
+        home = tmp_path / "home"
+        home.mkdir()
+        proc = subprocess.run(
+            [str(repo / "ccskill-nanobanana"), "doctor"],
+            capture_output=True, text=True, env=_env(home), cwd=repo, timeout=120,
+        )
+        assert proc.returncode != 0
+        assert ">= 3.11" in proc.stdout
+
+
 class TestDispatcher:
     def test_version_exits_zero(self, installed_home):
         proc = _run_dispatcher(installed_home, "version")
