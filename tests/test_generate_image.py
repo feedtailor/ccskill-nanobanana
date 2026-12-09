@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch, MagicMock
 
 import pytest
+from google.genai import types
 
 # テスト対象モジュールのパスを追加
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -23,6 +24,7 @@ from generate_image import (
     store_in_gallery,
     resolve_model,
     validate_resolution,
+    validate_thinking,
     DEFAULT_MODEL,
     DEFAULT_ASPECT_RATIO,
     DEFAULT_OUTPUT_DIR,
@@ -123,6 +125,7 @@ class TestGenerateImage:
 
         mock_part = Mock()
         mock_part.text = None
+        mock_part.thought = None
         mock_part.inline_data = mock_inline_data
         mock_part.as_image.return_value = mock_image
 
@@ -156,6 +159,7 @@ class TestGenerateImage:
 
         mock_part = Mock()
         mock_part.text = "テキストのみ"
+        mock_part.thought = None
         mock_part.inline_data = None
 
         mock_response = Mock()
@@ -256,6 +260,7 @@ class TestReferenceImageOption:
 
         mock_part = Mock()
         mock_part.text = None
+        mock_part.thought = None
         mock_part.inline_data = mock_inline_data
         mock_part.as_image.return_value = mock_image
 
@@ -337,9 +342,10 @@ class TestModelOption:
     """モデルオプションのテスト (issue 007)"""
 
     def test_model_aliases(self):
-        """lite / pro エイリアスが正しいモデルIDに対応"""
+        """lite / pro / nb3 エイリアスが正しいモデルIDに対応"""
         assert MODEL_ALIASES["lite"] == "gemini-3.1-flash-lite-image"
         assert MODEL_ALIASES["pro"] == "gemini-3-pro-image"
+        assert MODEL_ALIASES["nb3"] == "gemini-nano-banana-3"
 
     def test_resolve_model_lite(self):
         assert resolve_model("lite") == "gemini-3.1-flash-lite-image"
@@ -366,10 +372,14 @@ class TestModelOption:
     def test_pro_supports_up_to_4k(self):
         assert MODEL_RESOLUTIONS["gemini-3-pro-image"] == ["1K", "2K", "4K"]
 
+    def test_nb3_supports_up_to_8k(self):
+        assert MODEL_RESOLUTIONS["gemini-nano-banana-3"] == ["1K", "2K", "4K", "8K"]
+
     def test_default_resolution_per_model(self):
-        """モデル別デフォルト解像度: lite=1K, pro=2K"""
+        """モデル別デフォルト解像度: lite=1K, pro=2K, nb3=1K"""
         assert MODEL_DEFAULT_RESOLUTION["gemini-3.1-flash-lite-image"] == "1K"
         assert MODEL_DEFAULT_RESOLUTION["gemini-3-pro-image"] == "2K"
+        assert MODEL_DEFAULT_RESOLUTION["gemini-nano-banana-3"] == "1K"
 
 
 class TestValidateResolution:
@@ -393,6 +403,12 @@ class TestValidateResolution:
         """未知のモデルIDはバリデーションをスキップ"""
         assert validate_resolution("some-future-model", "4K") is None
 
+    def test_8k_only_for_nb3(self):
+        """8K は nb3 のみ受け付け、lite / pro ではエラー (issue 036)"""
+        assert validate_resolution("gemini-nano-banana-3", "8K") is None
+        assert validate_resolution("gemini-3-pro-image", "8K") is not None
+        assert validate_resolution("gemini-3.1-flash-lite-image", "8K") is not None
+
 
 class TestGenerateImageModel:
     """generate_image のモデル指定テスト (issue 007)"""
@@ -408,6 +424,7 @@ class TestGenerateImageModel:
 
         mock_part = Mock()
         mock_part.text = None
+        mock_part.thought = None
         mock_part.inline_data = mock_inline_data
         mock_part.as_image.return_value = mock_image
 
@@ -476,6 +493,7 @@ class TestMetadataSidecar:
 
         mock_part = Mock()
         mock_part.text = None
+        mock_part.thought = None
         mock_part.inline_data = mock_inline_data
         mock_part.as_image.return_value = mock_image
 
@@ -579,6 +597,7 @@ def _mock_response_writing_file(mock_genai, mime_type="image/png"):
 
     mock_part = Mock()
     mock_part.text = None
+    mock_part.thought = None
     mock_part.inline_data = mock_inline_data
     mock_part.as_image.return_value = mock_image
 
@@ -771,6 +790,7 @@ class TestMimeTypeDetection:
 
         mock_part = Mock()
         mock_part.text = None
+        mock_part.thought = None
         mock_part.inline_data = mock_inline_data
         mock_part.as_image.return_value = mock_image
 
@@ -803,6 +823,7 @@ class TestMimeTypeDetection:
 
         mock_part = Mock()
         mock_part.text = None
+        mock_part.thought = None
         mock_part.inline_data = mock_inline_data
         mock_part.as_image.return_value = mock_image
 
@@ -820,3 +841,151 @@ class TestMimeTypeDetection:
 
             assert result is not None
             assert result.endswith(".webp")
+
+
+def _image_part(mime_type="image/png", thought=None, image=None):
+    """応答の画像パートのモックを作る(thought は SDK の Part.thought と同じく真偽値か None)"""
+    part = Mock()
+    part.text = None
+    part.thought = thought
+    part.inline_data = Mock(mime_type=mime_type)
+    part.as_image.return_value = image if image is not None else Mock()
+    return part
+
+
+def _mock_client_with_parts(mock_genai, parts):
+    mock_client = Mock()
+    mock_genai.Client.return_value = mock_client
+    mock_client.models.generate_content.return_value = Mock(parts=parts)
+    return mock_client
+
+
+class TestNanoBanana3:
+    """Nano Banana 3 の追加と思考の深さの指定 (issue 036)"""
+
+    def test_parse_args_accepts_8k_and_thinking(self):
+        args = parse_args(
+            ["プロンプト", "--model", "nb3", "--resolution", "8K", "--thinking", "high"]
+        )
+        assert args.resolution == "8K"
+        assert args.thinking == "high"
+
+    def test_thinking_defaults_to_none(self):
+        """省略時はモデルの既定に任せる(送らない)"""
+        assert parse_args(["プロンプト"]).thinking is None
+
+    def test_thinking_rejects_unknown_value(self):
+        with pytest.raises(SystemExit):
+            parse_args(["プロンプト", "--thinking", "low"])
+
+    @pytest.mark.parametrize(
+        "model_id, level, ok",
+        [
+            ("gemini-nano-banana-3", "minimal", True),
+            ("gemini-nano-banana-3", "medium", True),
+            ("gemini-nano-banana-3", "high", True),
+            ("gemini-3.1-flash-lite-image", "minimal", True),
+            ("gemini-3.1-flash-lite-image", "high", True),
+            ("gemini-3.1-flash-lite-image", "medium", False),
+            ("gemini-3-pro-image", "minimal", False),
+            ("gemini-3-pro-image", "high", False),
+            ("some-future-model", "medium", True),  # 未知のモデルは検証しない
+        ],
+    )
+    def test_validate_thinking(self, model_id, level, ok):
+        error = validate_thinking(model_id, level)
+        assert (error is None) == ok
+
+    def test_validate_thinking_none_is_always_valid(self):
+        assert validate_thinking("gemini-3-pro-image", None) is None
+
+    @patch("generate_image.genai")
+    def test_nb3_request(self, mock_genai):
+        """nb3 指定で gemini-nano-banana-3・既定 1K・ThinkingConfig が送られる"""
+        mock_client = _mock_client_with_parts(mock_genai, [_image_part()])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = generate_image(
+                prompt="テスト", model="nb3", thinking="high", output_dir=tmpdir
+            )
+
+        assert result is not None
+        kwargs = mock_client.models.generate_content.call_args.kwargs
+        assert kwargs["model"] == "gemini-nano-banana-3"
+        config = kwargs["config"]
+        assert config.image_config.image_size == "1K"
+        assert config.thinking_config.thinking_level == types.ThinkingLevel.HIGH
+
+    @patch("generate_image.genai")
+    def test_nb3_8k_request(self, mock_genai):
+        mock_client = _mock_client_with_parts(mock_genai, [_image_part()])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            generate_image(prompt="テスト", model="nb3", resolution="8K", output_dir=tmpdir)
+
+        config = mock_client.models.generate_content.call_args.kwargs["config"]
+        assert config.image_config.image_size == "8K"
+
+    @patch("generate_image.genai")
+    def test_thinking_config_omitted_when_not_specified(self, mock_genai):
+        mock_client = _mock_client_with_parts(mock_genai, [_image_part()])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            generate_image(prompt="テスト", model="nb3", output_dir=tmpdir)
+
+        config = mock_client.models.generate_content.call_args.kwargs["config"]
+        assert config.thinking_config is None
+
+    @pytest.mark.parametrize(
+        "model, level", [("pro", "high"), ("lite", "medium")]
+    )
+    @patch("generate_image.genai")
+    def test_unsupported_thinking_is_error(self, mock_genai, model, level, capsys):
+        """受け付けない組み合わせは API を呼ばずにエラー(None)"""
+        mock_client = _mock_client_with_parts(mock_genai, [_image_part()])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = generate_image(
+                prompt="テスト", model=model, thinking=level, output_dir=tmpdir
+            )
+
+        assert result is None
+        mock_client.models.generate_content.assert_not_called()
+        assert "[Error]" in capsys.readouterr().out
+
+    @patch("generate_image.genai")
+    def test_thought_parts_are_not_saved(self, mock_genai):
+        """思考途中の画像パートは保存せず、最終画像を保存する"""
+        thought_image = Mock()
+        final_image = Mock()
+        _mock_client_with_parts(
+            mock_genai,
+            [
+                _image_part(thought=True, image=thought_image),
+                _image_part(thought=None, image=final_image),
+            ],
+        )
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = generate_image(prompt="テスト", model="nb3", output_dir=tmpdir)
+
+        assert result is not None
+        thought_image.save.assert_not_called()
+        final_image.save.assert_called_once()
+
+    @patch("generate_image.genai")
+    def test_metadata_records_thinking_level_only_when_specified(self, mock_genai):
+        _mock_client_with_parts(mock_genai, [_image_part()])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with_level = generate_image(
+                prompt="テスト", model="nb3", thinking="minimal", output_dir=tmpdir
+            )
+            meta = json.loads(Path(with_level + ".json").read_text(encoding="utf-8"))
+            assert meta["thinking_level"] == "minimal"
+
+        _mock_client_with_parts(mock_genai, [_image_part()])
+        with tempfile.TemporaryDirectory() as tmpdir:
+            without_level = generate_image(prompt="テスト", model="nb3", output_dir=tmpdir)
+            meta = json.loads(Path(without_level + ".json").read_text(encoding="utf-8"))
+            assert "thinking_level" not in meta

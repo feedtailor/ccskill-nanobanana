@@ -4,10 +4,12 @@ ccskill-nanobanana 画像生成スクリプト
 
 Google Nano Banana シリーズ（Gemini Image API）を使用して画像を生成します。
 - Nano Banana 2 Lite (gemini-3.1-flash-lite-image): 低コスト・高速（デフォルト）
-- Nano Banana Pro (gemini-3-pro-image): 高品質・高解像度
+- Nano Banana Pro (gemini-3-pro-image): 高品質・高解像度（最大 4K）
+- Nano Banana 3 (gemini-nano-banana-3): 最大 8K。思考の深さを minimal / medium / high から選べる
 
 使用方法:
-    python generate_image.py "プロンプト" [--model lite|pro] [--resolution 1K] [--aspect 1:1]
+    python generate_image.py "プロンプト" [--model lite|pro|nb3] [--resolution 1K] [--aspect 1:1]
+    python generate_image.py "プロンプト" --model nb3 --resolution 8K --thinking high
     python generate_image.py "背景を変更" --reference original.png
 
 環境変数:
@@ -41,20 +43,33 @@ DEFAULT_OUTPUT_DIR = "./generated_images"
 MODEL_ALIASES = {
     "lite": "gemini-3.1-flash-lite-image",  # Nano Banana 2 Lite
     "pro": "gemini-3-pro-image",  # Nano Banana Pro
+    "nb3": "gemini-nano-banana-3",  # Nano Banana 3
 }
 
 # モデルIDごとの対応解像度（未掲載のモデルIDはバリデーションしない）
 MODEL_RESOLUTIONS = {
     "gemini-3.1-flash-lite-image": ["1K"],
     "gemini-3-pro-image": ["1K", "2K", "4K"],
+    "gemini-nano-banana-3": ["1K", "2K", "4K", "8K"],
 }
 
 # モデルIDごとのデフォルト解像度
 MODEL_DEFAULT_RESOLUTION = {
     "gemini-3.1-flash-lite-image": "1K",
     "gemini-3-pro-image": "2K",
+    "gemini-nano-banana-3": "1K",
 }
 FALLBACK_RESOLUTION = "1K"
+
+# --thinking で指定できる思考の深さ
+THINKING_LEVELS = ["minimal", "medium", "high"]
+
+# モデルIDごとに指定できる思考の深さ（空リストは指定不可。未掲載のモデルIDは検証しない）
+MODEL_THINKING_LEVELS = {
+    "gemini-3.1-flash-lite-image": ["minimal", "high"],
+    "gemini-3-pro-image": [],
+    "gemini-nano-banana-3": ["minimal", "medium", "high"],
+}
 
 # google-genai 3.0.0 で既定の API バージョンが v1 になった。
 # Nano Banana 3 の新機能(透過・レイヤー・8K 等)は v1beta で提供されるため明示する
@@ -88,6 +103,24 @@ def validate_resolution(model_id: str, resolution: str) -> str | None:
     if resolution not in supported:
         return (
             f"モデル {model_id} は解像度 {resolution} に対応していません"
+            f"（対応: {', '.join(supported)}）"
+        )
+    return None
+
+
+def validate_thinking(model_id: str, thinking: str | None) -> str | None:
+    """モデルと思考の深さの組み合わせを検証する。問題なければNone、問題があればエラーメッセージを返す"""
+    if thinking is None:
+        return None
+    supported = MODEL_THINKING_LEVELS.get(model_id)
+    if supported is None:
+        # 未知のモデルIDは検証しない（新モデルを妨げないため）
+        return None
+    if not supported:
+        return f"モデル {model_id} は思考の深さ（--thinking）の指定に対応していません"
+    if thinking not in supported:
+        return (
+            f"モデル {model_id} は思考の深さ {thinking} に対応していません"
             f"（対応: {', '.join(supported)}）"
         )
     return None
@@ -174,10 +207,11 @@ def build_metadata(
     resolution: str,
     aspect_ratio: str,
     reference_images: list[str] | None,
-    mime_type: str
+    mime_type: str,
+    thinking_level: str | None = None,
 ) -> dict:
     """生成条件を記録するメタデータを構築する"""
-    return {
+    metadata = {
         "model": model_id,
         "model_alias": model,
         "prompt": prompt,
@@ -187,6 +221,9 @@ def build_metadata(
         "mime_type": mime_type,
         "timestamp": datetime.now().isoformat(timespec="seconds"),
     }
+    if thinking_level is not None:
+        metadata["thinking_level"] = thinking_level
+    return metadata
 
 
 def save_metadata(image_path: Path, metadata: dict) -> Path:
@@ -215,15 +252,28 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
         default=DEFAULT_MODEL,
         help=(
             f"使用モデル: lite (Nano Banana 2 Lite) / pro (Nano Banana Pro) "
-            f"/ 任意のモデルID (デフォルト: {DEFAULT_MODEL})"
+            f"/ nb3 (Nano Banana 3) / 任意のモデルID (デフォルト: {DEFAULT_MODEL})"
         )
     )
     parser.add_argument(
         "--resolution",
         type=str,
         default=None,
-        choices=["1K", "2K", "4K"],
-        help="出力解像度 (デフォルト: lite=1K, pro=2K)"
+        choices=["1K", "2K", "4K", "8K"],
+        help=(
+            "出力解像度。lite は 1K のみ、pro は 4K まで、nb3 は 8K まで "
+            "(デフォルト: lite=1K, pro=2K, nb3=1K)"
+        )
+    )
+    parser.add_argument(
+        "--thinking",
+        type=str,
+        default=None,
+        choices=THINKING_LEVELS,
+        help=(
+            "思考の深さ。nb3 は minimal / medium / high、lite は minimal / high、"
+            "pro は指定不可 (デフォルト: 指定せずモデルの既定に任せる)"
+        )
     )
     parser.add_argument(
         "--aspect",
@@ -264,18 +314,20 @@ def generate_image(
     aspect_ratio: str = DEFAULT_ASPECT_RATIO,
     output_dir: str = DEFAULT_OUTPUT_DIR,
     reference_images: list[str] | None = None,
-    model: str = DEFAULT_MODEL
+    model: str = DEFAULT_MODEL,
+    thinking: str | None = None,
 ) -> str | None:
     """
     Nano Banana (Gemini Image) APIで画像を生成する
 
     Args:
         prompt: 画像生成のプロンプト
-        resolution: 出力解像度 (1K, 2K, 4K)。None ならモデル別デフォルト
+        resolution: 出力解像度 (1K, 2K, 4K, 8K)。None ならモデル別デフォルト
         aspect_ratio: アスペクト比 (例: 1:1, 16:9)
         output_dir: 出力ディレクトリ
         reference_images: 参照画像のパスリスト（最大14枚）
-        model: モデルエイリアス (lite/pro) またはモデルID
+        model: モデルエイリアス (lite/pro/nb3) またはモデルID
+        thinking: 思考の深さ (minimal/medium/high)。None なら送らずモデルの既定に任せる
 
     Returns:
         生成された画像のファイルパス、失敗時はNone
@@ -285,7 +337,9 @@ def generate_image(
     # 解像度の解決とモデル別バリデーション
     if resolution is None:
         resolution = MODEL_DEFAULT_RESOLUTION.get(model_id, FALLBACK_RESOLUTION)
-    error = validate_resolution(model_id, resolution)
+    error = validate_resolution(model_id, resolution) or validate_thinking(
+        model_id, thinking
+    )
     if error:
         print(f"[Error] {error}")
         return None
@@ -323,12 +377,22 @@ def generate_image(
             image_config=types.ImageConfig(
                 aspect_ratio=aspect_ratio,
                 image_size=resolution
-            )
+            ),
+            thinking_config=(
+                types.ThinkingConfig(
+                    thinking_level=types.ThinkingLevel[thinking.upper()]
+                )
+                if thinking is not None
+                else None
+            ),
         )
     )
 
     # レスポンスから画像を取得して保存
     for part in response.parts:
+        if part.thought:
+            # 思考途中のパート（下書き画像など）は保存しない
+            continue
         if part.text is not None:
             print(f"[Info] {part.text}")
         elif part.inline_data is not None:
@@ -347,6 +411,7 @@ def generate_image(
                 aspect_ratio=aspect_ratio,
                 reference_images=reference_images,
                 mime_type=mime_type,
+                thinking_level=thinking,
             )
             sidecar_path = save_metadata(output_path, metadata)
 
@@ -381,7 +446,8 @@ def main():
             aspect_ratio=args.aspect,
             output_dir=args.output,
             reference_images=args.reference if args.reference else None,
-            model=args.model
+            model=args.model,
+            thinking=args.thinking,
         )
         if result is None:
             sys.exit(1)
