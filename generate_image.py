@@ -5,11 +5,12 @@ ccskill-nanobanana 画像生成スクリプト
 Google Nano Banana シリーズ（Gemini Image API）を使用して画像を生成します。
 - Nano Banana 2 Lite (gemini-3.1-flash-lite-image): 低コスト・高速（デフォルト）
 - Nano Banana Pro (gemini-3-pro-image): 高品質・高解像度（最大 4K）
-- Nano Banana 3 (gemini-nano-banana-3): 最大 8K。思考の深さを minimal / medium / high から選べる
+- Nano Banana 3 (gemini-nano-banana-3): 最大 8K。思考の深さを minimal / medium / high から選べる。透過背景に対応
 
 使用方法:
     python generate_image.py "プロンプト" [--model lite|pro|nb3] [--resolution 1K] [--aspect 1:1]
     python generate_image.py "プロンプト" --model nb3 --resolution 8K --thinking high
+    python generate_image.py "ロゴ" --model nb3 --background transparent
     python generate_image.py "背景を変更" --reference original.png
 
 環境変数:
@@ -71,6 +72,21 @@ MODEL_THINKING_LEVELS = {
     "gemini-nano-banana-3": ["minimal", "medium", "high"],
 }
 
+# --background で指定できる背景
+BACKGROUNDS = ["auto", "transparent", "opaque"]
+
+# モデルIDごとに使える機能（未掲載のモデルIDは検証しない）
+MODEL_FEATURES: dict[str, frozenset[str]] = {
+    "gemini-3.1-flash-lite-image": frozenset(),
+    "gemini-3-pro-image": frozenset(),
+    "gemini-nano-banana-3": frozenset({"background"}),
+}
+
+# 機能名とエラーメッセージに出すオプション名の対応
+FEATURE_OPTIONS = {
+    "background": "--background",
+}
+
 # google-genai 3.0.0 で既定の API バージョンが v1 になった。
 # Nano Banana 3 の新機能(透過・レイヤー・8K 等)は v1beta で提供されるため明示する
 API_VERSION = "v1beta"
@@ -123,6 +139,19 @@ def validate_thinking(model_id: str, thinking: str | None) -> str | None:
             f"モデル {model_id} は思考の深さ {thinking} に対応していません"
             f"（対応: {', '.join(supported)}）"
         )
+    return None
+
+
+def validate_feature(model_id: str, feature: str, value: object) -> str | None:
+    """モデルが機能に対応しているかを検証する。value が None（未指定）なら検証しない"""
+    if value is None:
+        return None
+    supported = MODEL_FEATURES.get(model_id)
+    if supported is None:
+        # 未知のモデルIDは検証しない（新モデルを妨げないため）
+        return None
+    if feature not in supported:
+        return f"モデル {model_id} は {FEATURE_OPTIONS[feature]} の指定に対応していません"
     return None
 
 
@@ -209,6 +238,7 @@ def build_metadata(
     reference_images: list[str] | None,
     mime_type: str,
     thinking_level: str | None = None,
+    background: str | None = None,
 ) -> dict:
     """生成条件を記録するメタデータを構築する"""
     metadata = {
@@ -223,6 +253,8 @@ def build_metadata(
     }
     if thinking_level is not None:
         metadata["thinking_level"] = thinking_level
+    if background is not None:
+        metadata["background"] = background
     return metadata
 
 
@@ -276,6 +308,16 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
         )
     )
     parser.add_argument(
+        "--background",
+        type=str,
+        default=None,
+        choices=BACKGROUNDS,
+        help=(
+            "背景。transparent で透過 PNG を生成する。nb3 のみ対応 "
+            "(デフォルト: 指定せずモデルの既定に任せる)"
+        )
+    )
+    parser.add_argument(
         "--aspect",
         type=str,
         default=DEFAULT_ASPECT_RATIO,
@@ -316,6 +358,7 @@ def generate_image(
     reference_images: list[str] | None = None,
     model: str = DEFAULT_MODEL,
     thinking: str | None = None,
+    background: str | None = None,
 ) -> str | None:
     """
     Nano Banana (Gemini Image) APIで画像を生成する
@@ -328,6 +371,7 @@ def generate_image(
         reference_images: 参照画像のパスリスト（最大14枚）
         model: モデルエイリアス (lite/pro/nb3) またはモデルID
         thinking: 思考の深さ (minimal/medium/high)。None なら送らずモデルの既定に任せる
+        background: 背景 (auto/transparent/opaque)。None なら送らない。nb3 のみ
 
     Returns:
         生成された画像のファイルパス、失敗時はNone
@@ -337,8 +381,10 @@ def generate_image(
     # 解像度の解決とモデル別バリデーション
     if resolution is None:
         resolution = MODEL_DEFAULT_RESOLUTION.get(model_id, FALLBACK_RESOLUTION)
-    error = validate_resolution(model_id, resolution) or validate_thinking(
-        model_id, thinking
+    error = (
+        validate_resolution(model_id, resolution)
+        or validate_thinking(model_id, thinking)
+        or validate_feature(model_id, "background", background)
     )
     if error:
         print(f"[Error] {error}")
@@ -374,9 +420,15 @@ def generate_image(
         contents=contents,
         config=types.GenerateContentConfig(
             response_modalities=["TEXT", "IMAGE"],
+            # 出力 MIME は指定しない（透過なら PNG、不透明なら JPEG が返る仕様）
             image_config=types.ImageConfig(
                 aspect_ratio=aspect_ratio,
-                image_size=resolution
+                image_size=resolution,
+                background=(
+                    types.Background[background.upper()]
+                    if background is not None
+                    else None
+                ),
             ),
             thinking_config=(
                 types.ThinkingConfig(
@@ -398,6 +450,8 @@ def generate_image(
         elif part.inline_data is not None:
             # APIが返す画像の実際のMIMEタイプを検出
             mime_type = part.inline_data.mime_type or "image/png"
+            # SDK の Image.save() は受け取ったバイト列をそのまま書き込む（PIL で再エンコードしない）
+            # ため、透過 PNG のアルファチャンネルも保たれる
             image = part.as_image()
             output_path = get_output_path(output_dir, mime_type)
             image.save(str(output_path))
@@ -412,6 +466,7 @@ def generate_image(
                 reference_images=reference_images,
                 mime_type=mime_type,
                 thinking_level=thinking,
+                background=background,
             )
             sidecar_path = save_metadata(output_path, metadata)
 
@@ -448,6 +503,7 @@ def main():
             reference_images=args.reference if args.reference else None,
             model=args.model,
             thinking=args.thinking,
+            background=args.background,
         )
         if result is None:
             sys.exit(1)

@@ -9,7 +9,10 @@ import tempfile
 from pathlib import Path
 from unittest.mock import Mock, patch, MagicMock
 
+import io
+
 import pytest
+from PIL import Image as PILImage
 from google.genai import types
 
 # テスト対象モジュールのパスを追加
@@ -25,6 +28,7 @@ from generate_image import (
     resolve_model,
     validate_resolution,
     validate_thinking,
+    validate_feature,
     DEFAULT_MODEL,
     DEFAULT_ASPECT_RATIO,
     DEFAULT_OUTPUT_DIR,
@@ -989,3 +993,120 @@ class TestNanoBanana3:
             without_level = generate_image(prompt="テスト", model="nb3", output_dir=tmpdir)
             meta = json.loads(Path(without_level + ".json").read_text(encoding="utf-8"))
             assert "thinking_level" not in meta
+
+
+def _rgba_png_bytes() -> bytes:
+    """一部が半透明・完全透明の RGBA PNG のバイト列を作る"""
+    img = PILImage.new("RGBA", (4, 4), (255, 0, 0, 0))
+    img.putpixel((1, 1), (0, 255, 0, 128))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+class TestBackground:
+    """透過背景の指定 --background (issue 037)"""
+
+    def test_parse_args_background(self):
+        assert parse_args(["プロンプト", "--background", "transparent"]).background == "transparent"
+        assert parse_args(["プロンプト"]).background is None
+
+    def test_parse_args_rejects_unknown_background(self):
+        with pytest.raises(SystemExit):
+            parse_args(["プロンプト", "--background", "white"])
+
+    @pytest.mark.parametrize(
+        "model_id, ok",
+        [
+            ("gemini-nano-banana-3", True),
+            ("gemini-3.1-flash-lite-image", False),
+            ("gemini-3-pro-image", False),
+            ("some-future-model", True),  # 未知のモデルは検証しない
+        ],
+    )
+    def test_background_supported_only_by_nb3(self, model_id, ok):
+        error = validate_feature(model_id, "background", "transparent")
+        assert (error is None) == ok
+
+    def test_unspecified_option_is_always_valid(self):
+        assert validate_feature("gemini-3-pro-image", "background", None) is None
+
+    @pytest.mark.parametrize("model", ["lite", "pro"])
+    @patch("generate_image.genai")
+    def test_background_on_other_models_is_error(self, mock_genai, model, capsys):
+        mock_client = _mock_client_with_parts(mock_genai, [_image_part()])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = generate_image(
+                prompt="テスト", model=model, background="auto", output_dir=tmpdir
+            )
+
+        assert result is None
+        mock_client.models.generate_content.assert_not_called()
+        assert "[Error]" in capsys.readouterr().out
+
+    @pytest.mark.parametrize(
+        "value, expected",
+        [
+            ("auto", types.Background.AUTO),
+            ("transparent", types.Background.TRANSPARENT),
+            ("opaque", types.Background.OPAQUE),
+        ],
+    )
+    @patch("generate_image.genai")
+    def test_background_sent_without_output_mime(self, mock_genai, value, expected):
+        """ImageConfig.background に列挙値で渡し、出力 MIME は指定しない"""
+        mock_client = _mock_client_with_parts(mock_genai, [_image_part()])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            generate_image(prompt="テスト", model="nb3", background=value, output_dir=tmpdir)
+
+        image_config = mock_client.models.generate_content.call_args.kwargs["config"].image_config
+        assert image_config.background == expected
+        assert image_config.output_mime_type is None
+        assert image_config.image_output_options is None
+
+    @patch("generate_image.genai")
+    def test_background_omitted_when_not_specified(self, mock_genai):
+        mock_client = _mock_client_with_parts(mock_genai, [_image_part()])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            generate_image(prompt="テスト", model="nb3", output_dir=tmpdir)
+
+        image_config = mock_client.models.generate_content.call_args.kwargs["config"].image_config
+        assert image_config.background is None
+
+    @patch("generate_image.genai")
+    def test_rgba_png_saved_with_alpha(self, mock_genai):
+        """SDK の実物の Part で RGBA PNG を受け取り、バイト列のまま透過を保って保存する"""
+        png = _rgba_png_bytes()
+        real_part = types.Part(inline_data=types.Blob(data=png, mime_type="image/png"))
+        _mock_client_with_parts(mock_genai, [real_part])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = generate_image(
+                prompt="テスト", model="nb3", background="transparent", output_dir=tmpdir
+            )
+
+            assert result is not None and result.endswith(".png")
+            assert Path(result).read_bytes() == png  # 再エンコードされていない
+            with PILImage.open(result) as saved:
+                assert saved.mode == "RGBA"
+                assert saved.getpixel((0, 0)) == (255, 0, 0, 0)
+                assert saved.getpixel((1, 1)) == (0, 255, 0, 128)
+
+    @patch("generate_image.genai")
+    def test_metadata_records_background_only_when_specified(self, mock_genai):
+        _mock_client_with_parts(mock_genai, [_image_part()])
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = generate_image(
+                prompt="テスト", model="nb3", background="opaque", output_dir=tmpdir
+            )
+            meta = json.loads(Path(path + ".json").read_text(encoding="utf-8"))
+            assert meta["background"] == "opaque"
+
+        _mock_client_with_parts(mock_genai, [_image_part()])
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = generate_image(prompt="テスト", model="nb3", output_dir=tmpdir)
+            meta = json.loads(Path(path + ".json").read_text(encoding="utf-8"))
+            assert "background" not in meta
