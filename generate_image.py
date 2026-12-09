@@ -23,6 +23,7 @@ import json
 import os
 import shutil
 import sys
+import uuid
 from datetime import datetime
 from pathlib import Path
 
@@ -339,15 +340,36 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(args)
 
 
-def get_output_path(output_dir: str, mime_type: str = "image/png") -> Path:
-    """出力ファイルパスを生成する"""
+def reserve_output_paths(output_dir: str, mime_types: list[str]) -> list[Path]:
+    """出力ファイルのパスを決め、空ファイルを作って確保する
+
+    1枚なら {timestamp}{ext}、2枚以上なら {timestamp}_00{ext}、{timestamp}_01{ext} ... とする。
+    どれか1つでも既存のファイルと衝突したら、組全体を {timestamp}_1 ... の名前に変えて
+    やり直す。排他的に作成するため、同じ秒の再実行や並行実行でも既存ファイルを上書きしない
+    """
     output_path = Path(output_dir)
     output_path.mkdir(parents=True, exist_ok=True)
 
-    # タイムスタンプ形式のファイル名
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    ext = MIME_TO_EXT.get(mime_type, ".png")
-    return output_path / f"{timestamp}{ext}"
+    exts = [MIME_TO_EXT.get(mime_type, ".png") for mime_type in mime_types]
+    counter = 0
+    while True:
+        stem = timestamp if counter == 0 else f"{timestamp}_{counter}"
+        if len(exts) == 1:
+            paths = [output_path / f"{stem}{exts[0]}"]
+        else:
+            paths = [output_path / f"{stem}_{i:02d}{ext}" for i, ext in enumerate(exts)]
+
+        created: list[Path] = []
+        try:
+            for path in paths:
+                path.open("xb").close()
+                created.append(path)
+            return paths
+        except FileExistsError:
+            for path in created:
+                path.unlink()
+            counter += 1
 
 
 def generate_image(
@@ -359,7 +381,7 @@ def generate_image(
     model: str = DEFAULT_MODEL,
     thinking: str | None = None,
     background: str | None = None,
-) -> str | None:
+) -> list[str]:
     """
     Nano Banana (Gemini Image) APIで画像を生成する
 
@@ -374,7 +396,7 @@ def generate_image(
         background: 背景 (auto/transparent/opaque)。None なら送らない。nb3 のみ
 
     Returns:
-        生成された画像のファイルパス、失敗時はNone
+        保存した画像のファイルパスの一覧（応答の出力順）。失敗時は空リスト
     """
     model_id = resolve_model(model)
 
@@ -388,14 +410,14 @@ def generate_image(
     )
     if error:
         print(f"[Error] {error}")
-        return None
+        return []
 
     # 参照画像の存在確認
     if reference_images:
         for image_path in reference_images:
             if not Path(image_path).exists():
                 print(f"[Error] 参照画像が見つかりません: {image_path}")
-                return None
+                return []
 
     client = genai.Client(
         http_options=types.HttpOptions(
@@ -440,7 +462,8 @@ def generate_image(
         )
     )
 
-    # レスポンスから画像を取得して保存
+    # レスポンスから保存する画像パートを出力順に集める
+    image_parts = []
     for part in response.parts:
         if part.thought:
             # 思考途中のパート（下書き画像など）は保存しない
@@ -448,41 +471,58 @@ def generate_image(
         if part.text is not None:
             print(f"[Info] {part.text}")
         elif part.inline_data is not None:
-            # APIが返す画像の実際のMIMEタイプを検出
-            mime_type = part.inline_data.mime_type or "image/png"
-            # SDK の Image.save() は受け取ったバイト列をそのまま書き込む（PIL で再エンコードしない）
-            # ため、透過 PNG のアルファチャンネルも保たれる
-            image = part.as_image()
-            output_path = get_output_path(output_dir, mime_type)
-            image.save(str(output_path))
+            image_parts.append(part)
 
-            # 生成条件をJSONサイドカーとして保存
-            metadata = build_metadata(
-                prompt=prompt,
-                model=model,
-                model_id=model_id,
-                resolution=resolution,
-                aspect_ratio=aspect_ratio,
-                reference_images=reference_images,
-                mime_type=mime_type,
-                thinking_level=thinking,
-                background=background,
+    if not image_parts:
+        print("[Warning] レスポンスに画像が含まれていませんでした")
+        return []
+
+    # APIが返す画像の実際のMIMEタイプを検出
+    mime_types = [part.inline_data.mime_type or "image/png" for part in image_parts]
+    output_paths = reserve_output_paths(output_dir, mime_types)
+
+    # 先に全画像を書き込む（後続のメタデータ・ギャラリーの処理が失敗しても画像本体は残すため）。
+    # SDK の Image.save() は受け取ったバイト列をそのまま書き込む（PIL で再エンコードしない）
+    # ため、透過 PNG のアルファチャンネルも保たれる
+    for part, output_path in zip(image_parts, output_paths):
+        part.as_image().save(str(output_path))
+
+    # 生成条件（同じ生成の画像は同じ時刻・同じ group_id）
+    base_metadata = build_metadata(
+        prompt=prompt,
+        model=model,
+        model_id=model_id,
+        resolution=resolution,
+        aspect_ratio=aspect_ratio,
+        reference_images=reference_images,
+        mime_type=mime_types[0],
+        thinking_level=thinking,
+        background=background,
+    )
+    part_count = len(image_parts)
+    group_id = uuid.uuid4().hex if part_count > 1 else None
+
+    saved_paths = []
+    for index, (output_path, mime_type) in enumerate(zip(output_paths, mime_types)):
+        metadata = {**base_metadata, "mime_type": mime_type}
+        if group_id is not None:
+            metadata.update(
+                group_id=group_id, part_index=index, part_count=part_count
             )
-            sidecar_path = save_metadata(output_path, metadata)
+        sidecar_path = save_metadata(output_path, metadata)
 
-            # ギャラリーストアへ蓄積（失敗しても生成自体は成功扱い）
-            try:
-                stored_path = store_in_gallery(output_path, metadata)
-                print(f"[Info] ギャラリーへ蓄積しました: {stored_path}")
-            except Exception as e:
-                print(f"[Warning] ギャラリーへの蓄積に失敗しました: {e}")
+        # ギャラリーストアへ蓄積（失敗しても生成自体は成功扱い。残りの画像の蓄積は続ける）
+        try:
+            stored_path = store_in_gallery(output_path, metadata)
+            print(f"[Info] ギャラリーへ蓄積しました: {stored_path}")
+        except Exception as e:
+            print(f"[Warning] ギャラリーへの蓄積に失敗しました: {e}")
 
-            print(f"[Success] 画像を保存しました: {output_path}")
-            print(f"[Info] メタデータを保存しました: {sidecar_path}")
-            return str(output_path)
+        print(f"[Success] 画像を保存しました: {output_path}")
+        print(f"[Info] メタデータを保存しました: {sidecar_path}")
+        saved_paths.append(str(output_path))
 
-    print("[Warning] レスポンスに画像が含まれていませんでした")
-    return None
+    return saved_paths
 
 
 def main():
@@ -505,7 +545,7 @@ def main():
             thinking=args.thinking,
             background=args.background,
         )
-        if result is None:
+        if not result:
             sys.exit(1)
     except Exception as e:
         print(f"[Error] 画像生成に失敗しました: {e}")

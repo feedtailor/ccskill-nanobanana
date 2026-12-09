@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import Mock, patch, MagicMock
 
@@ -21,7 +22,8 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 from generate_image import (
     generate_image,
     parse_args,
-    get_output_path,
+    reserve_output_paths,
+    main,
     get_gallery_dir,
     load_index,
     store_in_gallery,
@@ -94,14 +96,14 @@ class TestGetOutputPath:
         """ディレクトリが存在しない場合は作成される"""
         with tempfile.TemporaryDirectory() as tmpdir:
             output_dir = Path(tmpdir) / "new_dir"
-            output_path = get_output_path(str(output_dir))
+            [output_path] = reserve_output_paths(str(output_dir), ["image/png"])
             assert output_dir.exists()
             assert output_path.parent == output_dir
 
     def test_filename_format(self):
         """ファイル名がタイムスタンプ形式である"""
         with tempfile.TemporaryDirectory() as tmpdir:
-            output_path = get_output_path(tmpdir)
+            [output_path] = reserve_output_paths(tmpdir, ["image/png"])
             # ファイル名が YYYYMMDD_HHMMSS.png 形式であること
             filename = output_path.name
             assert filename.endswith(".png")
@@ -138,7 +140,7 @@ class TestGenerateImage:
         mock_client.models.generate_content.return_value = mock_response
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            result = generate_image(
+            [result] = generate_image(
                 prompt="テスト画像",
                 resolution="1K",
                 aspect_ratio="1:1",
@@ -177,7 +179,7 @@ class TestGenerateImage:
                 aspect_ratio="1:1",
                 output_dir=tmpdir
             )
-            assert result is None
+            assert result == []
 
     @patch("generate_image.genai")
     def test_api_error_handling(self, mock_genai):
@@ -277,7 +279,7 @@ class TestReferenceImageOption:
             ref_image_path = Path(tmpdir) / "reference.png"
             ref_image_path.touch()
 
-            result = generate_image(
+            [result] = generate_image(
                 prompt="背景を夕焼けに変更",
                 resolution="1K",
                 aspect_ratio="1:1",
@@ -310,7 +312,7 @@ class TestReferenceImageValidation:
                 output_dir=tmpdir,
                 reference_images=["/nonexistent/path/to/image.png"]
             )
-            assert result is None
+            assert result == []
 
     def test_nonexistent_reference_image_prints_error(self, capsys):
         """存在しない参照画像を指定した場合はエラーメッセージを出力"""
@@ -480,7 +482,7 @@ class TestGenerateImageModel:
             result = generate_image(
                 prompt="テスト", resolution="2K", output_dir=tmpdir
             )
-        assert result is None
+        assert result == []
 
 
 class TestMetadataSidecar:
@@ -512,7 +514,7 @@ class TestMetadataSidecar:
         self._mock_response(mock_genai)
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            result = generate_image(prompt="テスト", output_dir=tmpdir)
+            [result] = generate_image(prompt="テスト", output_dir=tmpdir)
 
             assert result is not None
             sidecar = Path(result + ".json")
@@ -525,7 +527,7 @@ class TestMetadataSidecar:
         self._mock_response(mock_genai)
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            result = generate_image(
+            [result] = generate_image(
                 prompt="夕焼けの海岸線",
                 aspect_ratio="1:1",
                 output_dir=tmpdir,
@@ -551,7 +553,7 @@ class TestMetadataSidecar:
             ref_path.touch()
 
             with patch("generate_image.Image"):
-                result = generate_image(
+                [result] = generate_image(
                     prompt="背景変更",
                     output_dir=tmpdir,
                     reference_images=[str(ref_path)],
@@ -566,7 +568,7 @@ class TestMetadataSidecar:
         self._mock_response(mock_genai)
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            result = generate_image(prompt="桜と富士山", output_dir=tmpdir)
+            [result] = generate_image(prompt="桜と富士山", output_dir=tmpdir)
 
             raw = Path(result + ".json").read_text(encoding="utf-8")
             assert "桜と富士山" in raw  # エスケープされていない
@@ -577,7 +579,7 @@ class TestMetadataSidecar:
         self._mock_response(mock_genai)
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            result = generate_image(
+            [result] = generate_image(
                 prompt="テスト",
                 model="gemini-3.1-flash-image",
                 output_dir=tmpdir,
@@ -722,7 +724,7 @@ class TestGenerateImageStoresGallery:
         _mock_response_writing_file(mock_genai)
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            result = generate_image(prompt="蓄積テスト", output_dir=tmpdir)
+            [result] = generate_image(prompt="蓄積テスト", output_dir=tmpdir)
 
         assert result is not None
         gallery = get_gallery_dir()
@@ -743,7 +745,7 @@ class TestGenerateImageStoresGallery:
         monkeypatch.setattr("generate_image.store_in_gallery", _raise)
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            result = generate_image(prompt="テスト", output_dir=tmpdir)
+            [result] = generate_image(prompt="テスト", output_dir=tmpdir)
 
             assert result is not None
             assert Path(result).exists()
@@ -755,25 +757,25 @@ class TestGetOutputPathWithMimeType:
     def test_output_path_png(self):
         """PNG MIMEタイプの拡張子"""
         with tempfile.TemporaryDirectory() as tmpdir:
-            output_path = get_output_path(tmpdir, "image/png")
+            [output_path] = reserve_output_paths(tmpdir, ["image/png"])
             assert output_path.suffix == ".png"
 
     def test_output_path_jpeg(self):
         """JPEG MIMEタイプの拡張子"""
         with tempfile.TemporaryDirectory() as tmpdir:
-            output_path = get_output_path(tmpdir, "image/jpeg")
+            [output_path] = reserve_output_paths(tmpdir, ["image/jpeg"])
             assert output_path.suffix == ".jpg"
 
     def test_output_path_webp(self):
         """WebP MIMEタイプの拡張子"""
         with tempfile.TemporaryDirectory() as tmpdir:
-            output_path = get_output_path(tmpdir, "image/webp")
+            [output_path] = reserve_output_paths(tmpdir, ["image/webp"])
             assert output_path.suffix == ".webp"
 
     def test_output_path_unknown_defaults_to_png(self):
         """未知のMIMEタイプはPNGにフォールバック"""
         with tempfile.TemporaryDirectory() as tmpdir:
-            output_path = get_output_path(tmpdir, "image/unknown")
+            [output_path] = reserve_output_paths(tmpdir, ["image/unknown"])
             assert output_path.suffix == ".png"
 
 
@@ -803,7 +805,7 @@ class TestMimeTypeDetection:
         mock_client.models.generate_content.return_value = mock_response
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            result = generate_image(
+            [result] = generate_image(
                 prompt="テスト画像",
                 resolution="1K",
                 aspect_ratio="1:1",
@@ -836,7 +838,7 @@ class TestMimeTypeDetection:
         mock_client.models.generate_content.return_value = mock_response
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            result = generate_image(
+            [result] = generate_image(
                 prompt="テスト画像",
                 resolution="1K",
                 aspect_ratio="1:1",
@@ -909,7 +911,7 @@ class TestNanoBanana3:
         mock_client = _mock_client_with_parts(mock_genai, [_image_part()])
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            result = generate_image(
+            [result] = generate_image(
                 prompt="テスト", model="nb3", thinking="high", output_dir=tmpdir
             )
 
@@ -953,7 +955,7 @@ class TestNanoBanana3:
                 prompt="テスト", model=model, thinking=level, output_dir=tmpdir
             )
 
-        assert result is None
+        assert result == []
         mock_client.models.generate_content.assert_not_called()
         assert "[Error]" in capsys.readouterr().out
 
@@ -971,7 +973,7 @@ class TestNanoBanana3:
         )
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            result = generate_image(prompt="テスト", model="nb3", output_dir=tmpdir)
+            [result] = generate_image(prompt="テスト", model="nb3", output_dir=tmpdir)
 
         assert result is not None
         thought_image.save.assert_not_called()
@@ -982,7 +984,7 @@ class TestNanoBanana3:
         _mock_client_with_parts(mock_genai, [_image_part()])
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            with_level = generate_image(
+            [with_level] = generate_image(
                 prompt="テスト", model="nb3", thinking="minimal", output_dir=tmpdir
             )
             meta = json.loads(Path(with_level + ".json").read_text(encoding="utf-8"))
@@ -990,7 +992,7 @@ class TestNanoBanana3:
 
         _mock_client_with_parts(mock_genai, [_image_part()])
         with tempfile.TemporaryDirectory() as tmpdir:
-            without_level = generate_image(prompt="テスト", model="nb3", output_dir=tmpdir)
+            [without_level] = generate_image(prompt="テスト", model="nb3", output_dir=tmpdir)
             meta = json.loads(Path(without_level + ".json").read_text(encoding="utf-8"))
             assert "thinking_level" not in meta
 
@@ -1041,7 +1043,7 @@ class TestBackground:
                 prompt="テスト", model=model, background="auto", output_dir=tmpdir
             )
 
-        assert result is None
+        assert result == []
         mock_client.models.generate_content.assert_not_called()
         assert "[Error]" in capsys.readouterr().out
 
@@ -1084,7 +1086,7 @@ class TestBackground:
         _mock_client_with_parts(mock_genai, [real_part])
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            result = generate_image(
+            [result] = generate_image(
                 prompt="テスト", model="nb3", background="transparent", output_dir=tmpdir
             )
 
@@ -1099,7 +1101,7 @@ class TestBackground:
     def test_metadata_records_background_only_when_specified(self, mock_genai):
         _mock_client_with_parts(mock_genai, [_image_part()])
         with tempfile.TemporaryDirectory() as tmpdir:
-            path = generate_image(
+            [path] = generate_image(
                 prompt="テスト", model="nb3", background="opaque", output_dir=tmpdir
             )
             meta = json.loads(Path(path + ".json").read_text(encoding="utf-8"))
@@ -1107,6 +1109,179 @@ class TestBackground:
 
         _mock_client_with_parts(mock_genai, [_image_part()])
         with tempfile.TemporaryDirectory() as tmpdir:
-            path = generate_image(prompt="テスト", model="nb3", output_dir=tmpdir)
+            [path] = generate_image(prompt="テスト", model="nb3", output_dir=tmpdir)
             meta = json.loads(Path(path + ".json").read_text(encoding="utf-8"))
             assert "background" not in meta
+
+
+FIXED_NOW = datetime(2026, 12, 10, 12, 0, 0)
+
+
+def _bytes_part(data: bytes, mime_type: str = "image/png"):
+    """SDK の実物の Part で、指定したバイト列の画像パートを作る"""
+    return types.Part(inline_data=types.Blob(data=data, mime_type=mime_type))
+
+
+@pytest.fixture
+def fixed_now():
+    """タイムスタンプを固定し、ファイル名の衝突を再現できるようにする"""
+    with patch("generate_image.datetime") as mock_dt:
+        mock_dt.now.return_value = FIXED_NOW
+        yield
+
+
+class TestReserveOutputPaths:
+    """出力ファイル名の決定と確保 (issue 038)"""
+
+    def test_single_image_keeps_plain_name(self, tmp_path, fixed_now):
+        assert reserve_output_paths(str(tmp_path), ["image/png"]) == [
+            tmp_path / "20261210_120000.png"
+        ]
+
+    def test_multiple_images_are_numbered_in_order(self, tmp_path, fixed_now):
+        paths = reserve_output_paths(str(tmp_path), ["image/png", "image/jpeg", "image/png"])
+        assert [p.name for p in paths] == [
+            "20261210_120000_00.png",
+            "20261210_120000_01.jpg",
+            "20261210_120000_02.png",
+        ]
+
+    def test_single_name_collision_does_not_overwrite(self, tmp_path, fixed_now):
+        existing = tmp_path / "20261210_120000.png"
+        existing.write_bytes(b"old")
+
+        [path] = reserve_output_paths(str(tmp_path), ["image/png"])
+
+        assert path.name == "20261210_120000_1.png"
+        assert existing.read_bytes() == b"old"
+
+    def test_any_numbered_collision_moves_whole_group(self, tmp_path, fixed_now):
+        """番号付きのどれか1つでも既存なら、組全体を別の名前にする(組の名前を揃えたまま上書きしない)"""
+        existing = tmp_path / "20261210_120000_01.png"
+        existing.write_bytes(b"old")
+
+        paths = reserve_output_paths(str(tmp_path), ["image/png", "image/png"])
+
+        assert [p.name for p in paths] == ["20261210_120000_1_00.png", "20261210_120000_1_01.png"]
+        assert existing.read_bytes() == b"old"
+        assert not (tmp_path / "20261210_120000_00.png").exists()  # 途中まで確保した分は戻す
+
+    def test_consecutive_calls_in_same_second_get_distinct_names(self, tmp_path, fixed_now):
+        first = reserve_output_paths(str(tmp_path), ["image/png", "image/png"])
+        second = reserve_output_paths(str(tmp_path), ["image/png", "image/png"])
+        assert set(first).isdisjoint(second)
+
+
+class TestMultipleImages:
+    """1回の生成で複数の画像が返る場合の保存 (issue 038)"""
+
+    PARTS = [b"layer0-bytes", b"layer1-bytes", b"layer2-bytes"]
+
+    def _response_parts(self):
+        thought = types.Part(
+            inline_data=types.Blob(data=b"draft", mime_type="image/png"), thought=True
+        )
+        text = types.Part(text="分解しました")
+        return [thought, text] + [_bytes_part(d) for d in self.PARTS]
+
+    @patch("generate_image.genai")
+    def test_all_images_saved_in_order(self, mock_genai):
+        _mock_client_with_parts(mock_genai, self._response_parts())
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = generate_image(prompt="レイヤーに分解", model="nb3", output_dir=tmpdir)
+
+            assert len(result) == 3
+            for i, (path, data) in enumerate(zip(result, self.PARTS)):
+                assert Path(path).name.endswith(f"_{i:02d}.png")
+                assert Path(path).read_bytes() == data
+
+    @patch("generate_image.genai")
+    def test_group_metadata_recorded(self, mock_genai):
+        _mock_client_with_parts(mock_genai, self._response_parts())
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = generate_image(prompt="レイヤーに分解", model="nb3", output_dir=tmpdir)
+            metas = [json.loads(Path(r + ".json").read_text(encoding="utf-8")) for r in result]
+
+        group_ids = {m["group_id"] for m in metas}
+        assert len(group_ids) == 1 and group_ids != {None} and group_ids != {""}
+        assert [m["part_index"] for m in metas] == [0, 1, 2]
+        assert all(m["part_count"] == 3 for m in metas)
+        assert len({m["timestamp"] for m in metas}) == 1  # 同じ生成として同じ時刻
+
+    @patch("generate_image.genai")
+    def test_each_image_is_a_gallery_entry(self, mock_genai):
+        _mock_client_with_parts(mock_genai, self._response_parts())
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            generate_image(prompt="レイヤーに分解", model="nb3", output_dir=tmpdir)
+
+        gallery = get_gallery_dir()
+        entries = json.loads((gallery / "index.json").read_text(encoding="utf-8"))["entries"]
+        assert [e["part_index"] for e in entries] == [0, 1, 2]
+        assert len({e["group_id"] for e in entries}) == 1
+        assert [(gallery / e["file"]).read_bytes() for e in entries] == self.PARTS
+
+    @patch("generate_image.genai")
+    def test_single_image_has_no_group_keys(self, mock_genai):
+        _mock_client_with_parts(mock_genai, [_bytes_part(b"only")])
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            [path] = generate_image(prompt="テスト", model="nb3", output_dir=tmpdir)
+            meta = json.loads(Path(path + ".json").read_text(encoding="utf-8"))
+
+        assert not {"group_id", "part_index", "part_count"} & meta.keys()
+
+    @patch("generate_image.genai")
+    def test_gallery_failure_does_not_stop_other_images(self, mock_genai, monkeypatch, capsys):
+        """1枚目のギャラリー蓄積が失敗しても、全画像とメタデータは保存され、残りは蓄積される"""
+        import generate_image as gi
+
+        _mock_client_with_parts(mock_genai, self._response_parts())
+        real_store = gi.store_in_gallery
+        calls = []
+
+        def flaky_store(image_path, metadata):
+            calls.append(image_path)
+            if len(calls) == 1:
+                raise OSError("store failed")
+            return real_store(image_path, metadata)
+
+        monkeypatch.setattr("generate_image.store_in_gallery", flaky_store)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = generate_image(prompt="レイヤーに分解", model="nb3", output_dir=tmpdir)
+            assert len(result) == 3
+            assert all(Path(r).exists() and Path(r + ".json").exists() for r in result)
+
+        assert len(calls) == 3
+        assert "[Warning]" in capsys.readouterr().out
+        entries = json.loads((get_gallery_dir() / "index.json").read_text(encoding="utf-8"))["entries"]
+        assert [e["part_index"] for e in entries] == [1, 2]
+
+
+class TestMainExitAndOutput:
+    """main() の終了コードと標準出力 (issue 038)"""
+
+    @patch("generate_image.genai")
+    def test_prints_all_saved_paths(self, mock_genai, monkeypatch, capsys, tmp_path):
+        _mock_client_with_parts(mock_genai, [_bytes_part(b"a"), _bytes_part(b"b")])
+        monkeypatch.setattr(sys, "argv", ["generate_image.py", "分解", "--model", "nb3", "--output", str(tmp_path)])
+
+        main()  # 成功時は sys.exit しない
+
+        out = capsys.readouterr().out
+        saved = sorted(tmp_path.glob("*.png"))
+        assert len(saved) == 2
+        for path in saved:
+            assert f"[Success] 画像を保存しました: {path}" in out
+
+    @patch("generate_image.genai")
+    def test_no_image_exits_with_1(self, mock_genai, monkeypatch, tmp_path):
+        _mock_client_with_parts(mock_genai, [types.Part(text="画像なし")])
+        monkeypatch.setattr(sys, "argv", ["generate_image.py", "テスト", "--output", str(tmp_path)])
+
+        with pytest.raises(SystemExit) as exc:
+            main()
+        assert exc.value.code == 1
