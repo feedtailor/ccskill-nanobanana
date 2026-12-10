@@ -130,6 +130,19 @@ cmd_doctor() {
         hard_fail=1
     fi
 
+    # Nano Banana 3 の機能(透過・SVG・拡大・マスク等)は google-genai 3.8.0 以上が必要
+    local genai_ver
+    genai_ver="$("$python" -c 'import google.genai as g; print(g.__version__)' 2>/dev/null || true)"
+    if [ -n "$genai_ver" ] && "$python" -c '
+import re, sys
+nums = [int(re.match(r"\d*", x).group() or 0) for x in sys.argv[1].split(".")[:3]]
+sys.exit(0 if tuple(nums) >= (3, 8, 0) else 1)' "$genai_ver" 2>/dev/null; then
+        echo -e "  $ok google-genai $genai_ver (>= 3.8.0)"
+    else
+        echo -e "  $ng google-genai ${genai_ver:-not installed} (>= 3.8.0 required)  → cd $CCSKILL_NANOBANANA_DIR && ./install.sh"
+        hard_fail=1
+    fi
+
     local bin_link="$HOME/.local/bin/ccskill-nanobanana"
     if [ -L "$bin_link" ]; then
         echo -e "  $ok Command on PATH ($bin_link)"

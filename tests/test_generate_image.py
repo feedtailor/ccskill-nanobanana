@@ -14,11 +14,13 @@ import io
 
 import pytest
 from PIL import Image as PILImage
+from PIL import ImageOps as PILImageOps
 from google.genai import types
 
 # テスト対象モジュールのパスを追加
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
+import generate_image as gi_module
 from generate_image import (
     generate_image,
     parse_args,
@@ -1359,6 +1361,7 @@ class TestTaskAndMaskValidation:
             ({"prompt": "p", "mask": "mask_small", "reference_images": ["base"]}, "寸法"),
             ({"prompt": None, "task": "upscale", "mask": "mask", "reference_images": ["base"]}, "--mask"),
             ({"prompt": "p", "task": "svg", "mask": "mask", "reference_images": ["base"]}, "--mask"),
+            ({"prompt": None, "task": "upscale", "reference_images": ["base"], "thinking": "high"}, "--thinking"),
             ({"prompt": "p", "reference_images": ["other"] * 15}, "14"),
             ({"prompt": "p", "mask": "mask", "reference_images": ["base"] * 14}, "14"),
         ],
@@ -1611,3 +1614,188 @@ class TestInputLimitAndMpo:
                 main()
         assert exc.value.code == 1
         mock_genai.Client.assert_not_called()
+
+
+def _jpeg_with_orientation(path: Path, orientation: int, fmt: str = "JPEG") -> Path:
+    """横 16 x 縦 8 の画素に EXIF の Orientation を付けた画像(左半分と右半分で色が違う)"""
+    img = PILImage.new("RGB", (16, 8), (220, 20, 20))
+    img.paste((20, 20, 220), (8, 0, 16, 8))
+    exif = PILImage.Exif()
+    exif[0x0112] = orientation
+    if fmt == "MPO":
+        img.save(path, format="MPO", save_all=True, append_images=[PILImage.new("RGB", (4, 4))], exif=exif)
+    else:
+        img.save(path, format=fmt, exif=exif)
+    return path
+
+
+class TestSaveFailure:
+    """保存途中の失敗 (レビュー指摘 1)"""
+
+    @staticmethod
+    def _flaky_save(fail_on: int):
+        real_save = types.Image.save
+        calls = {"n": 0}
+
+        def save(self, location):
+            calls["n"] += 1
+            if calls["n"] == fail_on:
+                Path(location).write_bytes(b"partial")  # 途中まで書いて失敗した状態
+                raise OSError("No space left on device")
+            return real_save(self, location)
+        return save
+
+    @patch("generate_image.genai")
+    def test_written_images_kept_and_rest_removed(self, mock_genai, tmp_path):
+        _mock_client_with_parts(mock_genai, [_bytes_part(d) for d in (b"a", b"b", b"c")])
+        out = tmp_path / "out"
+
+        with patch.object(types.Image, "save", self._flaky_save(fail_on=2)):
+            with pytest.raises(gi_module.ImageSaveError) as exc:
+                generate_image(prompt="p", model="nb3", output_dir=str(out))
+
+        files = sorted(p.name for p in out.iterdir())
+        assert len(files) == 2  # 1枚目の画像とそのメタデータだけが残る
+        [saved] = exc.value.saved_paths
+        assert Path(saved).read_bytes() == b"a"
+        assert Path(saved + ".json").exists()
+        assert "No space left on device" in str(exc.value)
+        entries = json.loads((get_gallery_dir() / "index.json").read_text(encoding="utf-8"))["entries"]
+        assert [e["part_index"] for e in entries] == [0]
+
+    @patch("generate_image.genai")
+    def test_main_reports_error_and_exits_1(self, mock_genai, tmp_path, monkeypatch, capsys):
+        _mock_client_with_parts(mock_genai, [_bytes_part(b"a"), _bytes_part(b"b")])
+        monkeypatch.setattr(sys, "argv", ["generate_image.py", "p", "--model", "nb3", "--output", str(tmp_path)])
+
+        with patch.object(types.Image, "save", self._flaky_save(fail_on=2)):
+            with pytest.raises(SystemExit) as exc:
+                main()
+
+        assert exc.value.code == 1
+        out = capsys.readouterr().out
+        assert "[Success] 画像を保存しました" in out
+        assert "[Error]" in out and "No space left on device" in out
+
+    def test_reserve_cleans_up_on_other_errors(self, tmp_path, monkeypatch):
+        """FileExistsError 以外の例外では、確保済みのファイルを消してから例外を上げる"""
+        real_open = Path.open
+        calls = {"n": 0}
+
+        def flaky_open(self, *args, **kwargs):
+            calls["n"] += 1
+            if calls["n"] == 2:
+                raise PermissionError("denied")
+            return real_open(self, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "open", flaky_open)
+        with pytest.raises(PermissionError):
+            reserve_output_paths(str(tmp_path), ["image/png", "image/png", "image/png"])
+        assert list(tmp_path.iterdir()) == []
+
+
+class TestExifOrientation:
+    """編集対象の EXIF の向き (レビュー指摘 3)"""
+
+    @pytest.mark.parametrize("fmt", ["JPEG", "MPO"])
+    @patch("generate_image.genai")
+    def test_rotated_base_sent_as_displayed_png(self, mock_genai, images, tmp_path, fmt):
+        base = _jpeg_with_orientation(tmp_path / f"rot_{fmt}.jpg", 6, fmt)
+        mask = _png_file(tmp_path / "mask_display.png", size=(8, 16), mode="L")  # 表示どおりの向き
+        images.update(rot=base, mask_display=mask)
+        mock_client = _mock_client_with_parts(mock_genai, [_bytes_part(b"x")])
+
+        _call(images, prompt="p", mask="mask_display", reference_images=["rot"])
+
+        sent = mock_client.models.generate_content.call_args.kwargs["contents"][0]
+        assert sent.inline_data.mime_type == "image/png"
+        with PILImage.open(io.BytesIO(sent.inline_data.data)) as got, PILImage.open(base) as original:
+            expected = PILImageOps.exif_transpose(original)
+            assert got.size == expected.size == (8, 16)
+            assert got.convert("RGB").tobytes() == expected.convert("RGB").tobytes()
+
+    @patch("generate_image.genai")
+    def test_mask_compared_with_displayed_size(self, mock_genai, images, tmp_path, capsys):
+        """生の画素の向き(16x8)のマスクは、表示どおりの向き(8x16)と違うのでエラー"""
+        images["rot"] = _jpeg_with_orientation(tmp_path / "rot.jpg", 6)
+        images["mask_raw"] = _png_file(tmp_path / "mask_raw.png", size=(16, 8), mode="L")
+        mock_client = _mock_client_with_parts(mock_genai, [_bytes_part(b"x")])
+
+        assert _call(images, prompt="p", mask="mask_raw", reference_images=["rot"]) == []
+        mock_client.models.generate_content.assert_not_called()
+        assert "8x16" in capsys.readouterr().out
+
+    @patch("generate_image.genai")
+    def test_orientation_1_sent_as_is(self, mock_genai, images, tmp_path):
+        base = _jpeg_with_orientation(tmp_path / "upright.jpg", 1)
+        images.update(upright=base, mask_wide=_png_file(tmp_path / "mw.png", size=(16, 8), mode="L"))
+        mock_client = _mock_client_with_parts(mock_genai, [_bytes_part(b"x")])
+
+        _call(images, prompt="p", mask="mask_wide", reference_images=["upright"])
+
+        sent = mock_client.models.generate_content.call_args.kwargs["contents"][0]
+        assert sent.inline_data.mime_type == "image/jpeg"
+        assert sent.inline_data.data == base.read_bytes()
+
+
+class TestImagePartMime:
+    """MIME のない画像パートと MIME の付加情報 (レビュー指摘 6・7)"""
+
+    @patch("generate_image.genai")
+    def test_part_without_mime_saved_as_png(self, mock_genai, images, capsys):
+        part = types.Part(inline_data=types.Blob(data=b"no-mime"))
+        _mock_client_with_parts(mock_genai, [part])
+
+        [path] = _call(images, prompt="p")
+
+        assert path.endswith(".png")
+        assert Path(path).read_bytes() == b"no-mime"
+        assert json.loads(Path(path + ".json").read_text(encoding="utf-8"))["mime_type"] == "image/png"
+        assert "MIME" in capsys.readouterr().out
+
+    @patch("generate_image.genai")
+    def test_part_without_data_is_skipped_with_accurate_warning(self, mock_genai, images, capsys):
+        part = types.Part(inline_data=types.Blob(mime_type="image/png"))
+        _mock_client_with_parts(mock_genai, [part, _bytes_part(b"ok")])
+
+        [path] = _call(images, prompt="p")
+
+        assert Path(path).read_bytes() == b"ok"
+        assert "データ" in capsys.readouterr().out
+
+    @pytest.mark.parametrize(
+        "mime, ext",
+        [("image/svg+xml; charset=utf-8", ".svg"), ("IMAGE/JPEG", ".jpg"), ("image/png ; q=1", ".png")],
+    )
+    @patch("generate_image.genai")
+    def test_mime_parameters_and_case_are_ignored(self, mock_genai, images, capsys, mime, ext):
+        _mock_client_with_parts(mock_genai, [_bytes_part(b"data", mime)])
+
+        [path] = _call(images, prompt="p", task="svg" if ext == ".svg" else None)
+
+        assert path.endswith(ext)
+        assert Path(path).read_bytes() == b"data"
+        assert "SVG は返りませんでした" not in capsys.readouterr().out
+
+
+class TestUpscaleSourceImage:
+    """拡大の入力と出力の対応 (レビュー指摘 8)"""
+
+    @patch("generate_image.genai")
+    def test_source_image_recorded_when_counts_match(self, mock_genai, images):
+        _mock_client_with_parts(mock_genai, [_bytes_part(b"u0"), _bytes_part(b"u1")])
+
+        result = _call(images, prompt=None, task="upscale", reference_images=["base", "other"])
+
+        sources = [json.loads(Path(r + ".json").read_text(encoding="utf-8"))["source_image"] for r in result]
+        assert sources == [str(images["base"]), str(images["other"])]
+
+    @patch("generate_image.genai")
+    def test_count_mismatch_warns_and_omits_source(self, mock_genai, images, capsys):
+        _mock_client_with_parts(mock_genai, [_bytes_part(b"u0")])
+
+        [path] = _call(images, prompt=None, task="upscale", reference_images=["base", "other"])
+
+        assert "source_image" not in json.loads(Path(path + ".json").read_text(encoding="utf-8"))
+        out = capsys.readouterr().out
+        assert "[Warning]" in out and "1" in out and "2" in out

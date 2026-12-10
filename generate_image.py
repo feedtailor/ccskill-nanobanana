@@ -35,7 +35,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
-from PIL import Image
+from PIL import Image, ImageOps
 
 # このスクリプトと同じディレクトリの .env を読み込む
 _script_dir = Path(__file__).parent
@@ -111,6 +111,10 @@ BASE_IMAGE_MIME = {
 # MPO（iPhone の写真などで Pillow がこう判定する JPEG の拡張形式）は、API がそのまま受け付けるか
 # 確かめられないため、マスクを使わない経路の SDK（pil_to_blob）と同じく PNG にする
 PNG_CONVERTED_FORMATS = frozenset({"MPO"})
+# EXIF の Orientation タグ。1 以外の編集対象は、表示どおりの向きにした画素を PNG にして送る
+EXIF_ORIENTATION = 0x0112
+# 画素の縦横が入れ替わる Orientation の値（90 度・270 度の回転を含むもの）
+SWAPPED_ORIENTATIONS = frozenset({5, 6, 7, 8})
 
 # 1回に送れる入力画像（参照画像とマスクの合計）の上限
 MAX_INPUT_IMAGES = 14
@@ -190,8 +194,9 @@ def validate_inputs(
     mask: str | None,
     reference_images: list[str] | None,
     aspect_ratio: str | None,
+    thinking: str | None = None,
 ) -> str | None:
-    """プロンプト・タスク・マスク・参照画像・縦横比の組み合わせを検証する"""
+    """プロンプト・タスク・マスク・参照画像・縦横比・思考の深さの組み合わせを検証する"""
     input_count = len(reference_images or []) + (1 if mask is not None else 0)
     if input_count > MAX_INPUT_IMAGES:
         return (
@@ -207,6 +212,8 @@ def validate_inputs(
             return "--task upscale では --aspect を指定できません（入力画像の縦横比のまま拡大します）"
         if mask is not None:
             return "--task upscale では --mask を指定できません"
+        if thinking is not None:
+            return "--task upscale では --thinking を指定できません（拡大では思考の深さは効きません）"
     elif not prompt:
         return "プロンプトを指定してください"
     if task == "svg" and mask is not None:
@@ -224,7 +231,7 @@ def validate_mask(mask_path: str, base_path: str) -> str | None:
         with Image.open(mask_path) as mask_image:
             mask_format, mask_size = mask_image.format, mask_image.size
         with Image.open(base_path) as base_image:
-            base_format, base_size = base_image.format, base_image.size
+            base_format, base_size = base_image.format, displayed_size(base_image)
     except OSError as e:
         return f"画像を開けませんでした: {e}"
     if mask_format != "PNG":
@@ -243,17 +250,33 @@ def validate_mask(mask_path: str, base_path: str) -> str | None:
     return None
 
 
+def exif_orientation(image: Image.Image) -> int:
+    """EXIF の Orientation を返す（ないときは 1）"""
+    return image.getexif().get(EXIF_ORIENTATION, 1)
+
+
+def displayed_size(image: Image.Image) -> tuple[int, int]:
+    """EXIF の向きを反映した、表示どおりの向きの寸法を返す"""
+    width, height = image.size
+    if exif_orientation(image) in SWAPPED_ORIENTATIONS:
+        return height, width
+    return width, height
+
+
 def image_part_with_role(
     path: str, reference_type: types.ImageReferenceType
 ) -> types.Part:
     """画像ファイルを読み込み、マスク編集での役割（BASE_IMAGE / MASK）を付けた Part にする
 
-    PNG / JPEG / WEBP はバイト列のまま送る。MPO は先頭の画像を PNG に変換して送る（画素は変わらない）
+    PNG / JPEG / WEBP はバイト列のまま送る。MPO と、EXIF の Orientation が 1 以外の画像は、
+    表示どおりの向きにした（MPO は先頭の）画像を PNG に変換して送る
     """
     with Image.open(path) as image:
-        if image.format in PNG_CONVERTED_FORMATS:
+        if image.format in PNG_CONVERTED_FORMATS or exif_orientation(image) != 1:
+            # 開いた直後は先頭の画像。exif_transpose は Orientation に従って回転・反転する
+            displayed = ImageOps.exif_transpose(image)
             buffer = io.BytesIO()
-            image.save(buffer, format="PNG")  # 開いた直後は先頭の画像
+            displayed.save(buffer, format="PNG")
             data, mime_type = buffer.getvalue(), "image/png"
         else:
             data, mime_type = Path(path).read_bytes(), BASE_IMAGE_MIME[image.format]
@@ -261,6 +284,21 @@ def image_part_with_role(
         inline_data=types.Blob(data=data, mime_type=mime_type),
         image_metadata=types.ImageMetadata(reference_type=reference_type),
     )
+
+
+def normalize_mime(mime_type: str | None) -> str | None:
+    """MIME タイプの `;` より前を小文字にして返す（空なら None）"""
+    if not mime_type:
+        return None
+    return mime_type.split(";", 1)[0].strip().lower() or None
+
+
+class ImageSaveError(Exception):
+    """応答の画像の一部（または全部）を書き込めなかった。saved_paths は書き込めた画像のパス"""
+
+    def __init__(self, message: str, saved_paths: list[str]):
+        super().__init__(message)
+        self.saved_paths = saved_paths
 
 
 def describe_block_reason(response: types.GenerateContentResponse) -> str:
@@ -524,6 +562,11 @@ def reserve_output_paths(output_dir: str, mime_types: list[str]) -> list[Path]:
             for path in created:
                 path.unlink()
             counter += 1
+        except Exception:
+            # 権限エラーなど衝突以外の失敗は、確保した分を消してから上げる
+            for path in created:
+                path.unlink(missing_ok=True)
+            raise
 
 
 def generate_image(
@@ -557,6 +600,10 @@ def generate_image(
 
     Returns:
         保存した画像のファイルパスの一覧（応答の出力順）。失敗時は空リスト
+
+    Raises:
+        ImageSaveError: 画像の書き込みに失敗した。書き込めた画像はメタデータとギャラリーの
+            処理まで済ませてあり、そのパスは saved_paths にある
     """
     model_id = resolve_model(model)
 
@@ -571,7 +618,7 @@ def generate_image(
         or validate_feature(model_id, "background", background)
         or validate_feature(model_id, "task", task)
         or validate_feature(model_id, "mask", mask)
-        or validate_inputs(prompt, task, mask, reference_images, aspect_ratio)
+        or validate_inputs(prompt, task, mask, reference_images, aspect_ratio, thinking)
     )
     if error:
         print(f"[Error] {error}")
@@ -663,15 +710,22 @@ def generate_image(
         if part.text is not None:
             print(f"[Info] {part.text}")
         elif part.inline_data is not None:
-            # as_image() はデータが空か MIME が image/ でないと None を返す
+            blob = part.inline_data
+            mime_type = normalize_mime(blob.mime_type)
+            # as_image() はデータが空か、MIME がない・image/ で始まらないと None を返す
             image = part.as_image()
             if image is None:
-                print(
-                    "[Warning] 画像データのないパートを読み飛ばしました"
-                    f"（MIME: {part.inline_data.mime_type}）"
-                )
-                continue
-            images.append((part.inline_data.mime_type, image))
+                if not blob.data:
+                    print(f"[Warning] データのない画像パートを読み飛ばしました（MIME: {blob.mime_type}）")
+                    continue
+                if mime_type is None:
+                    print("[Warning] MIME タイプのない画像パートを image/png とみなして保存します")
+                    mime_type = "image/png"
+                elif not mime_type.startswith("image/"):
+                    print(f"[Warning] 画像でないパートを読み飛ばしました（MIME: {blob.mime_type}）")
+                    continue
+                image = types.Image(image_bytes=blob.data, mime_type=mime_type)
+            images.append((mime_type, image))
 
     if not images:
         print("[Warning] レスポンスに画像が含まれていませんでした")
@@ -685,9 +739,32 @@ def generate_image(
 
     # 先に全画像を書き込む（後続のメタデータ・ギャラリーの処理が失敗しても画像本体は残すため）。
     # SDK の Image.save() は受け取ったバイト列をそのまま書き込む（PIL で再エンコードしない）
-    # ため、透過 PNG のアルファチャンネルや SVG もそのまま保たれる
+    # ため、透過 PNG のアルファチャンネルや SVG もそのまま保たれる。
+    # 書き込みに失敗したら、そこから後ろの確保済みファイル（失敗したものを含む）を消し、
+    # 書き込めた分だけ以降の処理を行ってから失敗を伝える
+    written = 0
+    save_error: tuple[Path, Exception] | None = None
     for (_, image), output_path in zip(images, output_paths):
-        image.save(str(output_path))
+        try:
+            image.save(str(output_path))
+        except Exception as e:
+            save_error = (output_path, e)
+            break
+        written += 1
+    if save_error is not None:
+        for path in output_paths[written:]:
+            path.unlink(missing_ok=True)
+
+    # 拡大は入力1枚につき1枚が入力順に返る仕様。枚数が一致するときだけ元画像を記録する
+    source_images = None
+    if task == "upscale":
+        if len(images) == len(reference_images):
+            source_images = reference_images
+        else:
+            print(
+                f"[Warning] 拡大の出力が {len(images)} 枚で、入力の {len(reference_images)} 枚と"
+                "一致しません。元画像との対応（source_image）は記録しません"
+            )
 
     # 生成条件（同じ生成の画像は同じ時刻・同じ group_id）
     base_metadata = build_metadata(
@@ -707,12 +784,16 @@ def generate_image(
     group_id = uuid.uuid4().hex if part_count > 1 else None
 
     saved_paths = []
-    for index, (output_path, mime_type) in enumerate(zip(output_paths, mime_types)):
+    for index, (output_path, mime_type) in enumerate(
+        zip(output_paths[:written], mime_types)
+    ):
         metadata = {**base_metadata, "mime_type": mime_type}
         if group_id is not None:
             metadata.update(
                 group_id=group_id, part_index=index, part_count=part_count
             )
+        if source_images is not None:
+            metadata["source_image"] = source_images[index]
         sidecar_path = save_metadata(output_path, metadata)
 
         # ギャラリーストアへ蓄積（失敗しても生成自体は成功扱い。残りの画像の蓄積は続ける）
@@ -726,6 +807,11 @@ def generate_image(
         print(f"[Info] メタデータを保存しました: {sidecar_path}")
         saved_paths.append(str(output_path))
 
+    if save_error is not None:
+        failed_path, cause = save_error
+        raise ImageSaveError(
+            f"画像の書き込みに失敗しました（{failed_path}）: {cause}", saved_paths
+        ) from cause
     return saved_paths
 
 
@@ -748,6 +834,10 @@ def main():
         )
         if not result:
             sys.exit(1)
+    except ImageSaveError as e:
+        # 書き込めた画像は [Success] で表示済み
+        print(f"[Error] {e}")
+        sys.exit(1)
     except Exception as e:
         print(f"[Error] 画像生成に失敗しました: {e}")
         sys.exit(1)
