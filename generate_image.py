@@ -3,19 +3,20 @@
 ccskill-nanobanana 画像生成スクリプト
 
 Google Nano Banana シリーズ（Gemini Image API）を使用して画像を生成します。
-- Nano Banana 2 Lite (gemini-3.1-flash-lite-image): 低コスト・高速（デフォルト）
-- Nano Banana Pro (gemini-3-pro-image): 高品質・高解像度（最大 4K）
-- Nano Banana 3 (gemini-nano-banana-3): 最大 8K。思考の深さを minimal / medium / high から選べる。
+- Nano Banana 3 (gemini-nano-banana-3): 既定。最大 8K。思考の深さを minimal / medium / high から選べる。
   透過背景、編集できる SVG、拡大、マスクによる部分編集に対応
+- Nano Banana 2 Lite (gemini-3.1-flash-lite-image): 高速・低コスト（1K のみ）
+- Nano Banana Pro (gemini-3-pro-image): 高品質・高解像度（最大 4K）
 
 使用方法:
-    python generate_image.py "プロンプト" [--model lite|pro|nb3] [--resolution 1K] [--aspect 1:1]
-    python generate_image.py "プロンプト" --model nb3 --resolution 8K --thinking high
-    python generate_image.py "ロゴ" --model nb3 --background transparent
-    python generate_image.py "イベントのポスター" --model nb3 --task svg
-    python generate_image.py --model nb3 --task upscale --reference small.png --resolution 4K
-    python generate_image.py "空を夕焼けに" --model nb3 --reference photo.png --mask mask.png
+    python generate_image.py "プロンプト" [--model nb3|lite|pro] [--resolution 1K] [--aspect 1:1]
+    python generate_image.py "プロンプト" --resolution 8K --thinking high
+    python generate_image.py "ロゴ" --background transparent
+    python generate_image.py "イベントのポスター" --task svg
+    python generate_image.py --task upscale --reference small.png --resolution 4K
+    python generate_image.py "空を夕焼けに" --reference photo.png --mask mask.png
     python generate_image.py "背景を変更" --reference original.png
+    python generate_image.py "シンプルなアイコン" --model lite
 
 環境変数:
     GEMINI_API_KEY: Google AI Studio で取得したAPIキー
@@ -42,7 +43,7 @@ _script_dir = Path(__file__).parent
 load_dotenv(_script_dir / ".env")
 
 # デフォルト値
-DEFAULT_MODEL = "lite"
+DEFAULT_MODEL = "nb3"
 DEFAULT_ASPECT_RATIO = "16:9"
 DEFAULT_OUTPUT_DIR = "./generated_images"
 
@@ -139,7 +140,7 @@ DEFAULT_GALLERY_DIR = Path.home() / ".ccskill-nanobanana" / "gallery"
 
 
 def resolve_model(model: str) -> str:
-    """モデルエイリアス（lite/pro）をモデルIDに解決する。エイリアス以外はそのまま返す"""
+    """モデルエイリアス（nb3/lite/pro）をモデルIDに解決する。エイリアス以外はそのまま返す"""
     return MODEL_ALIASES.get(model, model)
 
 
@@ -454,8 +455,8 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
         type=str,
         default=DEFAULT_MODEL,
         help=(
-            f"使用モデル: lite (Nano Banana 2 Lite) / pro (Nano Banana Pro) "
-            f"/ nb3 (Nano Banana 3) / 任意のモデルID (デフォルト: {DEFAULT_MODEL})"
+            f"使用モデル: nb3 (Nano Banana 3。既定) / lite (Nano Banana 2 Lite。高速・低コスト) "
+            f"/ pro (Nano Banana Pro。高品質) / 任意のモデルID (デフォルト: {DEFAULT_MODEL})"
         )
     )
     parser.add_argument(
@@ -592,7 +593,7 @@ def generate_image(
             なければ既定の 16:9
         output_dir: 出力ディレクトリ
         reference_images: 参照画像のパスリスト（mask と合わせて最大14枚）
-        model: モデルエイリアス (lite/pro/nb3) またはモデルID
+        model: モデルエイリアス (nb3/lite/pro) またはモデルID。既定は nb3
         thinking: 思考の深さ (minimal/medium/high)。None なら送らずモデルの既定に任せる
         background: 背景 (auto/transparent/opaque)。None なら送らない。nb3 のみ
         task: svg（レイヤー付き SVG）/ upscale（参照画像の拡大）。nb3 のみ

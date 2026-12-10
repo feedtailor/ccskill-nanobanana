@@ -38,6 +38,7 @@ def _env(home: Path) -> dict:
     # generate_image の import 時に実リポジトリの .env が環境変数に読み込まれていることがある。
     # 本物のキーを子プロセスに渡さず、疑似リポジトリの .env(ダミー)で判定させる
     env.pop("GEMINI_API_KEY", None)
+    env.pop("GOOGLE_API_KEY", None)  # SDK はこちらも読む
     env["HOME"] = str(home)
     env["CCSKILL_NANOBANANA_INSTALL_SKIP_DEPS"] = "1"
     # ギャラリーストアも一時 HOME 配下に隔離
@@ -345,11 +346,12 @@ class TestDispatcher:
 
     def test_generate_wires_to_python_validation(self, installed_home, tmp_path):
         """別ディレクトリから generate がスクリプト本体まで届くこと。
-        lite に 2K 指定は API 呼び出し前に失敗して返る(課金なし)"""
+        lite に 2K 指定は API 呼び出し前に失敗して返る(課金なし)。
+        既定モデル(nb3)は 2K を受け付けるため、--model lite を必ず明示する"""
         workdir = tmp_path / "elsewhere"
         workdir.mkdir(parents=True, exist_ok=True)
         proc = _run_dispatcher(
-            installed_home, "generate", "test prompt", "--resolution", "2K",
+            installed_home, "generate", "test prompt", "--model", "lite", "--resolution", "2K",
             cwd=workdir,
         )
         assert proc.returncode != 0

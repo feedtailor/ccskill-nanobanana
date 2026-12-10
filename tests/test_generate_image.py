@@ -45,6 +45,18 @@ from generate_image import (
 
 
 @pytest.fixture(autouse=True)
+def _forbid_real_api(monkeypatch):
+    """genai をモックし忘れたテストが実際の API を呼ばないよう、SDK の送信処理を止める"""
+    from google.genai import _api_client
+
+    def _forbidden(*args, **kwargs):
+        raise RuntimeError("テストから実際の API を呼ぼうとしました")
+
+    monkeypatch.setattr(_api_client.BaseApiClient, "request", _forbidden)
+    monkeypatch.setattr(_api_client.BaseApiClient, "request_streamed", _forbidden)
+
+
+@pytest.fixture(autouse=True)
 def _isolate_gallery(tmp_path, monkeypatch):
     """テストが実ユーザのギャラリーストアに触れないよう隔離する"""
     monkeypatch.setenv(GALLERY_DIR_ENV, str(tmp_path / "gallery"))
@@ -146,7 +158,8 @@ class TestGenerateImage:
                 prompt="テスト画像",
                 resolution="1K",
                 aspect_ratio="1:1",
-                output_dir=tmpdir
+                output_dir=tmpdir,
+                model="lite",
             )
 
             # API呼び出しの確認
@@ -333,9 +346,9 @@ class TestReferenceImageValidation:
 class TestDefaultValues:
     """デフォルト値のテスト"""
 
-    def test_default_model_is_lite(self):
-        """デフォルトモデルは lite (Nano Banana 2 Lite)"""
-        assert DEFAULT_MODEL == "lite"
+    def test_default_model_is_nb3(self):
+        """デフォルトモデルは nb3 (Nano Banana 3)"""
+        assert DEFAULT_MODEL == "nb3"
 
     def test_default_aspect_ratio(self):
         assert DEFAULT_ASPECT_RATIO == "16:9"
@@ -440,15 +453,15 @@ class TestGenerateImageModel:
         return mock_client
 
     @patch("generate_image.genai")
-    def test_default_model_is_lite_id(self, mock_genai):
-        """モデル未指定時は lite のモデルIDでAPIが呼ばれる"""
+    def test_default_model_is_nb3_id(self, mock_genai):
+        """モデル未指定時は nb3 のモデルIDでAPIが呼ばれる"""
         mock_client = self._mock_response(mock_genai)
 
         with tempfile.TemporaryDirectory() as tmpdir:
             generate_image(prompt="テスト", output_dir=tmpdir)
 
         call_kwargs = mock_client.models.generate_content.call_args
-        assert call_kwargs.kwargs["model"] == "gemini-3.1-flash-lite-image"
+        assert call_kwargs.kwargs["model"] == "gemini-nano-banana-3"
 
     @patch("generate_image.genai")
     def test_pro_alias_resolves_to_stable_id(self, mock_genai):
@@ -467,7 +480,7 @@ class TestGenerateImageModel:
         mock_client = self._mock_response(mock_genai)
 
         with tempfile.TemporaryDirectory() as tmpdir:
-            generate_image(prompt="テスト", output_dir=tmpdir)
+            generate_image(prompt="テスト", model="lite", output_dir=tmpdir)
 
         call_kwargs = mock_client.models.generate_content.call_args
         image_config = call_kwargs.kwargs["config"].image_config
@@ -480,9 +493,10 @@ class TestGenerateImageModel:
 
         with tempfile.TemporaryDirectory() as tmpdir:
             result = generate_image(
-                prompt="テスト", resolution="2K", output_dir=tmpdir
+                prompt="テスト", model="lite", resolution="2K", output_dir=tmpdir
             )
         assert result == []
+        mock_genai.Client.assert_not_called()
 
 
 class TestMetadataSidecar:
@@ -531,6 +545,7 @@ class TestMetadataSidecar:
                 prompt="夕焼けの海岸線",
                 aspect_ratio="1:1",
                 output_dir=tmpdir,
+                model="lite",
             )
 
             meta = json.loads(Path(result + ".json").read_text(encoding="utf-8"))
