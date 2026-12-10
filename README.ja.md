@@ -6,7 +6,7 @@ Google Nano Banana を使った Claude Code 用の画像生成スキルです。
 
 ## 特徴
 
-- Nano Banana 2 Lite、Nano Banana 3、Nano Banana Pro に対応しています。
+- Nano Banana 3（標準）、Nano Banana 2 Lite、Nano Banana Pro に対応しています。
 - 縦横比(アスペクト比)や解像度が指定できます。
 - Nano Banana 3 では、背景が透明な PNG の作成、画像のレイヤーへの分解、文字を後から編集できる SVG の作成、最大 8K への拡大、マスクで指定した部分だけの編集ができます。
 - 既存画像を元に一部を書き換えたり加工することが可能です。
@@ -67,8 +67,11 @@ echo 'GEMINI_API_KEY=your-api-key-here' > .env
 ターミナルからワンライナーで以下のように使用することも可能です。
 
 ```bash
-# 標準（Lite）で生成
+# 標準（Nano Banana 3）で生成
 ccskill-nanobanana generate "水彩画風のピアノを弾く猫"
+
+# 速さを優先して Lite で生成
+ccskill-nanobanana generate "水彩画風のピアノを弾く猫" --model lite
 
 # Pro を使い、解像度と縦横比を指定
 ccskill-nanobanana generate "夕焼けの海岸線" --model pro --resolution 4K --aspect 16:9
@@ -76,19 +79,19 @@ ccskill-nanobanana generate "夕焼けの海岸線" --model pro --resolution 4K 
 # 手元の画像を渡して描き変える
 ccskill-nanobanana generate "背景を夕焼けに変える" --reference ./original.png
 
-# Nano Banana 3 で背景が透明なステッカーを作る
-ccskill-nanobanana generate "ロケットのダイカットステッカー" --model nb3 --background transparent --aspect 1:1
+# 背景が透明なステッカーを作る
+ccskill-nanobanana generate "ロケットのダイカットステッカー" --background transparent --aspect 1:1
 
-# Nano Banana 3 で手元の画像を 4K に拡大する（プロンプトは指定しない）
-ccskill-nanobanana generate --task upscale --model nb3 --reference ./approved.png --resolution 4K
+# 手元の画像を 4K に拡大する（プロンプトは指定しない）
+ccskill-nanobanana generate --task upscale --reference ./approved.png --resolution 4K
 ```
 
 オプション一覧は以下の通りです。
 
 | オプション | 内容 | 既定値 |
 |---|---|---|
-| `--model` | `lite`、`nb3`、`pro` のいずれか | `lite` |
-| `--resolution` | `1K` / `2K` / `4K` / `8K`（Lite は 1K のみ、8K は Nano Banana 3 のみ） | Lite=1K, Nano Banana 3=1K（`--task` 指定時は 2K）, Pro=2K |
+| `--model` | `nb3`、`lite`、`pro` のいずれか | `nb3` |
+| `--resolution` | `1K` / `2K` / `4K` / `8K`（Lite は 1K のみ、8K は Nano Banana 3 のみ） | Nano Banana 3=1K（`--task` 指定時は 2K）, Lite=1K, Pro=2K |
 | `--aspect` | 縦横比（例 `16:9`, `1:1`。Nano Banana 3 は `1:4`, `4:1`, `1:8`, `8:1` も可） | `16:9`（参照画像があるときは参照画像の比率） |
 | `--thinking` | 思考の深さ `minimal` / `medium` / `high`（Lite は `minimal` と `high` のみ、Pro は指定不可） | モデルの既定 |
 | `--background` | Nano Banana 3 のみ。背景を `auto` / `transparent`（透明） / `opaque` から選びます | モデルの既定 |
@@ -121,30 +124,33 @@ ccskill-nanobanana uninstall
 ## 技術情報
 ### 画像生成モデル比較
 
-| | Lite（デフォルト） | Nano Banana 3 | Pro |
+| | Nano Banana 3（デフォルト） | Lite | Pro |
 |---|---|---|---|
-| モデルID | `gemini-3.1-flash-lite-image` | `gemini-nano-banana-3` | `gemini-3-pro-image` |
-| コスト(目安) | 約 $0.034 / 枚 | 約 $0.034 (1K)〜$0.34 (8K) / 枚 | 約 $0.134〜$0.24 / 枚 |
-| 解像度 | 1K | 1K / 2K / 4K / 8K | 1K / 2K / 4K |
-| 得意分野 | 日常的な画像、高速な反復 | 透過、レイヤー分解、SVG、拡大、マスク編集 | 高密度テキスト、インフォグラフィック、2K/4K |
+| モデルID | `gemini-nano-banana-3` | `gemini-3.1-flash-lite-image` | `gemini-3-pro-image` |
+| コスト(目安) | 約 $0.039 (1K)〜$0.35 (8K) / 枚 | 約 $0.034 / 枚 | 約 $0.134〜$0.24 / 枚 |
+| 1K の画像1枚の所要時間 | 8.5 秒 | 3.8 秒 | 未計測 |
+| 解像度 | 1K / 2K / 4K / 8K | 1K | 1K / 2K / 4K |
+| 得意分野 | 日常的な画像、透過、レイヤー分解、SVG、拡大、マスク編集 | 速さを優先する下書き | 高密度テキスト、インフォグラフィック |
+
+Nano Banana 3 と Lite のコストと所要時間は、この CLI でそれぞれ1回ずつ試した結果です。コストには思考の分も含みます。
 
 ## 生成情報JSONファイル
 生成した画像と同一フォルダに以下のようなJSONを出力します。
 
 ```json
 {
-  "model": "gemini-3.1-flash-lite-image",
-  "model_alias": "lite",
+  "model": "gemini-nano-banana-3",
+  "model_alias": "nb3",
   "prompt": "水彩画スタイルでピアノを弾く猫",
   "resolution": "1K",
   "aspect_ratio": "16:9",
   "reference_images": [],
-  "mime_type": "image/png",
+  "mime_type": "image/jpeg",
   "timestamp": "2026-07-02T15:30:45"
 }
 ```
 
-レイヤー分解などで1回の生成から複数の画像が返った場合は、`{タイムスタンプ}_00.png`、`{タイムスタンプ}_01.png` … の名前で保存します。各 JSON には、共通の `group_id` と、`part_index`・`part_count` も記録します。
+レイヤー分解などで1回の生成から複数の画像が返った場合は、`{タイムスタンプ}_00`、`{タイムスタンプ}_01` … の名前で、それぞれの画像の形式に合った拡張子を付けて保存します。各 JSON には、共通の `group_id` と、`part_index`・`part_count` も記録します。
 
 ### トラブルシューティング
 `ccskill-nanobanana doctor` で環境の確認ができます。

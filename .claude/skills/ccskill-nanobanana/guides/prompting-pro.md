@@ -3,7 +3,7 @@
 ## Pro or nb3?
 
 - Transparent backgrounds, layer decomposition, layered SVG, upscaling, mask
-  editing, and 8K are nb3 only. For those, use `--model nb3` and
+  editing, and 8K are nb3 only. For those, use nb3 (the default model) and
   [prompting-nb3.md](prompting-nb3.md).
 - Pro's thinking level cannot be changed; `--thinking` is rejected for Pro.
 - Areas where Pro was reported to do better than nb3 (community reports,

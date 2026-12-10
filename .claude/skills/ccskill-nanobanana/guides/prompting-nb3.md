@@ -1,9 +1,11 @@
 # Prompting Guide — Nano Banana 3 (gemini-nano-banana-3)
 
-Use this guide when running `--model nb3`. Each technique names its source.
-Official Google pages are cited by key. Findings from people outside Google are
-marked "community report"; most of them come from a single trial, so treat them
-as hints, not rules.
+nb3 is this skill's default model. Use this guide whenever the model is nb3.
+Each technique names its source. Official Google pages are cited by key.
+Findings from people outside Google are marked "community report". [T] marks
+trials run with this CLI on 2026-12-10. Almost all community reports and every
+[T] result come from a single run, so treat them as hints, not rules. Costs
+for [T] are estimates from the token counts and the published prices.
 
 Official sources:
 
@@ -13,14 +15,19 @@ Official sources:
 - [VT] [Transparent images](https://docs.cloud.google.com/gemini/platform/models/capabilities/transparent-images) - Google Cloud docs
 - [MC] [Nano Banana 3 model card](https://deepmind.google/models/model-cards/nano-banana-3/) - Google DeepMind
 
-Community reports are listed at the end ([R1]–[R9]).
+Community reports are listed at the end ([R1]–[R10]).
 
-## When to Pick nb3
+## nb3, lite, or pro
 
 - Only nb3 can do transparent backgrounds, layer decomposition, layered SVG,
   upscaling, and mask editing, and only nb3 goes up to 8K. [AS]
-- A 1K image costs the same as lite ($0.0336), but nb3 charges more for input
-  and thinking tokens, and thinks at `medium` by default. [AS]
+- A 1K image is priced the same as lite ($0.0336), but nb3 charges more for
+  input and thinking tokens, and thinks at `medium` by default. [AS] In one
+  trial with the same prompt, a 1K image took 8.5 s and cost about $0.039 on
+  nb3 (759 thinking tokens), versus 3.8 s and about $0.034 on lite. [T]
+- In that trial, nb3 drew only the objects named in the prompt, while lite
+  added a bookshelf and other items that were not asked for. [T]
+- Use lite when speed matters most, such as many quick drafts.
 - Reported areas where Pro does better (community reports): photographic skin
   texture (nb3 skin can look plastic) [R4][R10], shallow depth of field (nb3
   tends to keep the background sharp) [R4][R7][R8], and conversion into
@@ -74,8 +81,22 @@ angle, cup in the left third with clean space on the right for copy.
 | `medium` (default) | Normal generation and everyday edits |
 | `high` | Dense multilingual text, multi-object layouts, layer decomposition, multi-object cutouts |
 
-- Higher levels add latency and thinking tokens. [AS]
+- Higher levels add latency and thinking tokens. [AS] In one trial with the
+  same prompt, `minimal` took 6.8 s (about $0.037) and `high` took 16.4 s
+  (about $0.052, 2,409 thinking tokens). In that trial `high` garbled the
+  small sign text ("FRESH BREOD"), so `high` is not always better. [T]
 - Use `--resolution 2K` for dense text or fine texture. [VB]
+- Measured sizes and times at 16:9 [T]:
+
+  | `--resolution` | Size | Time | Cost (approx.) |
+  |---|---|---|---|
+  | `2K` | 2720×1530 | 16 s | $0.056 |
+  | `4K` | 5440×3060 | 24 s | $0.12 |
+  | `8K` | 10880×6120 | 43 s | $0.35 |
+
+  The 8K size matches Google's docs. Viewed at full size, the 8K image's fine
+  detail looked somewhat flat; whether it was upscaled internally could not be
+  told from the image. `--aspect 1:4` at 1K gave 512×2048. [T]
 - Google's announcement and guide describe 1K and 2K as native and 4K/8K as
   upscaled [CG], while the API also accepts `4K`/`8K` as a generation size
   [AS]. Following habit 4, approve the image at 1K–2K, then run
@@ -129,6 +150,10 @@ ccskill-nanobanana generate "Replace the cracked blue mug inside the masked area
   (community report, single trial [R1])
 - In one trial, a keep clause without a mask preserved the surroundings about
   as well as a mask did. (community report, single trial [R1])
+- In one trial with this CLI, "Replace the white mug in the masked area with a
+  matte terracotta mug of the same size. Keep everything else unchanged."
+  changed only the mug; outside the mask the mean difference was 1.08/255,
+  about what JPEG recompression causes. 10 s, about $0.043. [T]
 - When `--reference` is given and `--aspect` is omitted, the CLI sends no
   aspect ratio, so the source image's ratio is kept. Leave `--aspect` unset
   for edits; changing the ratio is a known cause of shifted results. [CG]
@@ -157,6 +182,11 @@ ccskill-nanobanana generate "Die-cut matte vinyl sticker for a cloud platform: c
   cropping. [AS]
 - Transparent outputs are blocked by safety and recitation filters more often
   than opaque ones. [VT]
+- In one trial, "A die-cut sticker of a smiling red rocket ..., thick even
+  white die-cut vinyl contour, no cast shadow, isolated on a transparent
+  background" came back as an RGBA PNG without the CLI requesting a format:
+  about 78% of the pixels fully transparent, semi-transparent edges, and no
+  painted checkerboard. [T]
 
 Cutouts from a photo (pass the photo with `--reference`) [AS]:
 ```
@@ -193,21 +223,34 @@ ccskill-nanobanana generate "Decompose this image into 4 separate full-canvas re
   original position. The CLI saves them as `{timestamp}_00`, `_01`, … in that
   order. [AS]
 - The official docs say Layer 0 comes back as JPEG unless PNG is requested
-  [AS]. This CLI does not request a format, so the background layer may be
-  saved as `.jpg`.
+  [AS]. This CLI does not request a format; in one trial the background
+  layer was saved as `_00.jpg` and the other three as RGBA PNGs. [T]
 - Name every object or depth plane to separate; unnamed items stay in the
   background. Group small props into one layer. [CG]
 - Ask explicitly to restore hidden parts ("with the hidden middle letters fully
   restored"). [CG]
 - Leave `--aspect` unset so the source image's ratio is kept. Lower thinking
-  levels can return enlarged, centered cutouts. [CG][AS]
+  levels can return enlarged, centered cutouts. [CG][AS] In one trial with a
+  1152×864 input, every layer came back at 1152×864. [T]
+- State the input's pixel size in the prompt. In one trial, "at their exact
+  original position and scale, without centering, cropping, or rescaling"
+  still left the plant layer enlarged and shifted. A second prompt that
+  named the canvas size aligned every layer [T]:
+  "Every layer must use the same 1152x864 canvas as the input, and each
+  object must stay at exactly the same pixel coordinates and size as in the
+  input, so that stacking layer 1 at the bottom and layers 2 to 4 on top
+  reproduces the input image exactly. Do not move, enlarge, shrink, center,
+  or crop anything."
+  That run took longer and cost more: 82 s and about $0.21 (8,482 thinking
+  tokens), versus 31 s and about $0.16 for the first. [T]
 - The model does not always return the number of images asked for. [AS]
   Duplicate layers were reported. (community report [R1])
 - Shadows were reported missing from the layers, so moved objects looked like
   they were floating. (community report [R1][R3])
 - The filled-in background is the model's guess, not recovered pixels. Do not
   use it as a record of what was there. (community report [R1][R8])
-- Each layer is billed as one image. [AS]
+- Each layer is billed as one image. [AS] Both 4-layer trials were billed as
+  four images. [T]
 
 ## Layered SVG
 
@@ -235,6 +278,15 @@ ccskill-nanobanana generate "A minimalist mid-century modern poster for a jazz f
 - Photos are embedded as raster data, so SVGs with photos grew to several MB
   (2.7–10.8 MB reported); text-and-shape designs stayed small. (community
   report [R1][R2])
+- In one trial (`--aspect 3:4`, no `--resolution`), the SVG was 11 MB: the
+  three quoted strings as `<text>`, six `<g>` groups, and two embedded raster
+  images. Fonts were Google Fonts (Cinzel, Cormorant Garamond, Montserrat)
+  loaded from an external URL with `@import`. The preview PNG was 900×1200,
+  although the call was billed as two 2K images. 57 s, about $0.15. [T]
+- With `--background transparent`, `--task svg` is accepted, but in one trial
+  the preview PNG came back opaque (RGB); the SVG itself was a 3.1 KB pure
+  vector file. For a transparent PNG, use `--background transparent` without
+  `--task svg`. [T]
 - For photographic lighting or complex compositing, prefer layer
   decomposition over SVG. [VB]
 
@@ -249,7 +301,8 @@ ccskill-nanobanana generate --task upscale --model nb3 --reference ./approved_2k
 ```
 
 - Choose `2K`, `4K`, or `8K` with `--resolution`; without it, the API
-  default of 2K is used. [AS]
+  default of 2K is used. [AS] In one trial without `--resolution`, a
+  1152×864 input came back at 2304×1728 in 12.6 s, about $0.05. [T]
 - 8K needs an input of at least 2K class. From a 1K image, upscale to 2K
   first, then upscale that to 8K. [AS]
 - 1 to 14 images per call; one output per input, in input order. [AS]
@@ -272,6 +325,11 @@ ccskill-nanobanana generate --task upscale --model nb3 --reference ./approved_2k
 - Japanese (ja-JP) is in the list of languages with the best performance. [AS]
 - Known limits: small text is often blurry at 1K, and long paragraphs or
   page-length text come out poorly. [MC]
+- Japanese, one trial each at 1K and 2K: a poster with a headline, a subtitle,
+  and a small line ("2027年4月3日〜5日　参加費 12,000円　定員30名") had no
+  wrong characters at either size, and the small line was readable even at
+  1K. The requested Mincho (明朝体) typeface was not followed; the headline
+  came out close to a Gothic (sans-serif) face. [T]
 - Read every word after generation. (community report [R1][R6][R8])
 
 ## Reference Images
@@ -308,6 +366,8 @@ output with `--reference`.
 
 - Small text at 1K, long passages of text, occasional left/right mix-ups, and
   imperfect character consistency between input and output. [MC]
+- Real objects can come out wrong: in one trial a five-story pagoda (五重塔)
+  was drawn with four tiers. Check factual details, not just text. [T]
 - Not available through this CLI: Google Search grounding, video or PDF input.
 
 ## Community Sources

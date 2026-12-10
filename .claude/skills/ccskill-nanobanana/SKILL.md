@@ -3,10 +3,9 @@ name: ccskill-nanobanana
 description: |
   Skill for image generation needs.
   Generate and edit high-quality images via Google Nano Banana (Gemini Image API).
-  Three models: Nano Banana 2 Lite (fast, low-cost, default), Nano Banana 3
-  (transparent PNGs, layer decomposition, editable layered SVG, upscaling,
-  mask editing, up to 8K), and Nano Banana Pro (dense text, complex
-  instruction following).
+  Three models: Nano Banana 3 (default; transparent PNGs, layer decomposition,
+  editable layered SVG, upscaling, mask editing, up to 8K), Nano Banana 2 Lite
+  (fastest), and Nano Banana Pro (dense text, complex instruction following).
   Supports logos, infographics, illustrations, photorealistic images, and more.
 ---
 
@@ -44,10 +43,10 @@ The prompt is required, except with `--task upscale`, which takes none.
 
 | Option | Description | Default | Choices |
 |--------|-------------|---------|---------|
-| `--model` | Model to use | `lite` | `lite`, `nb3`, `pro`, or any Gemini image model ID |
-| `--resolution` | Output resolution | lite: `1K` / nb3: `1K` / pro: `2K`. With `--task svg` or `upscale`: not sent (API default `2K`) | lite: `1K` only / nb3: `1K`, `2K`, `4K`, `8K` / pro: `1K`, `2K`, `4K` |
+| `--model` | Model to use | `nb3` | `nb3`, `lite`, `pro`, or any Gemini image model ID |
+| `--resolution` | Output resolution | nb3: `1K` / lite: `1K` / pro: `2K`. With `--task svg` or `upscale`: not sent (API default `2K`) | lite: `1K` only / nb3: `1K`, `2K`, `4K`, `8K` / pro: `1K`, `2K`, `4K` |
 | `--aspect` | Aspect ratio | `16:9`; with `--reference`: not sent (the reference image's ratio is kept). Not allowed with `--task upscale` | `1:1`, `16:9`, `9:16`, `4:3`, `3:2`, etc. nb3 accepts 14 ratios, including `1:4`, `4:1`, `1:8`, `8:1`, `21:9` |
-| `--thinking` | Thinking level | model default (lite: `minimal` / nb3: `medium`) | lite: `minimal`, `high` / nb3: `minimal`, `medium`, `high` / pro: not accepted |
+| `--thinking` | Thinking level | model default (nb3: `medium` / lite: `minimal`) | lite: `minimal`, `high` / nb3: `minimal`, `medium`, `high` / pro: not accepted |
 | `--background` | Background (nb3 only) | not sent (model default) | `auto`, `transparent`, `opaque` |
 | `--task` | Special task (nb3 only) | none | `svg` (layered SVG + PNG preview), `upscale` (enlarge the `--reference` images; needs at least one, and takes no prompt, `--aspect`, `--mask`, or `--thinking`) |
 | `--mask` | Mask PNG for partial editing (nb3 only) | none | PNG with the same pixel size as the first `--reference` (PNG/JPEG/WebP), which is the image being edited; its white areas (value > 127) are edited. Cannot be combined with `--task` |
@@ -56,32 +55,35 @@ The prompt is required, except with `--task upscale`, which takes none.
 
 ### Model Selection
 
-| | Nano Banana 2 Lite (`lite`) | Nano Banana 3 (`nb3`) | Nano Banana Pro (`pro`) |
+| | Nano Banana 3 (`nb3`, default) | Nano Banana 2 Lite (`lite`) | Nano Banana Pro (`pro`) |
 |---|---|---|---|
-| Model ID | `gemini-3.1-flash-lite-image` | `gemini-nano-banana-3` | `gemini-3-pro-image` |
-| Cost (approx.) | ~$0.034 / image (1K) | $0.0336 (1K) / $0.0504 (2K) / $0.113 (4K) / $0.3402 (8K) per image, plus higher input and thinking token rates than lite | ~$0.134 (1K/2K) – $0.24 (4K) / image |
-| Resolution | 1K only | 1K / 2K / 4K / 8K | 1K / 2K / 4K |
-| Thinking | `minimal` (default) / `high` | `minimal` / `medium` (default) / `high` | Fixed (cannot be changed) |
-| Speed | Lightning fast | Depends on `--thinking`; layers, SVG, and 4K/8K can take several minutes | Slower ("thinking" model) |
-| Best for | Everyday images, iteration, drafts, illustrations, photos | Transparent assets, layer decomposition, editable SVG, upscaling, mask edits, edits that must keep everything else intact | Dense text, complex infographics, strict multi-reference composition |
+| Model ID | `gemini-nano-banana-3` | `gemini-3.1-flash-lite-image` | `gemini-3-pro-image` |
+| Price per image | $0.0336 (1K) / $0.0504 (2K) / $0.113 (4K) / $0.3402 (8K), plus input and thinking tokens | ~$0.034 (1K) | ~$0.134 (1K/2K) – $0.24 (4K) |
+| Measured (one trial each) | 1K: 8.5 s, ~$0.039. 2K: 16 s, ~$0.056. 4K: 24 s, ~$0.12. 8K: 43 s, ~$0.35. Layer decomposition: 31–82 s, ~$0.16–0.21. SVG: 57 s, ~$0.15 | 1K: 3.8 s, ~$0.034 | Not measured |
+| Resolution | 1K / 2K / 4K / 8K | 1K only | 1K / 2K / 4K |
+| Thinking | `minimal` / `medium` (default) / `high` | `minimal` (default) / `high` | Fixed (cannot be changed) |
+| Best for | Everyday images, transparent assets, layer decomposition, editable SVG, upscaling, mask edits, edits that must keep everything else intact | Fastest drafts and many quick iterations | Dense text, complex infographics, strict multi-reference composition |
 
-**Default to `lite`.** Switch to `nb3` when the request needs:
-- A transparent background, layer decomposition, an editable SVG, upscaling,
-  or a mask edit
-- 8K output
-- An edit that must leave the rest of the image untouched
+**Default to `nb3`.** In one trial with the same prompt, nb3 drew only what
+the prompt named, while lite added objects that were not asked for.
+
+Switch to `lite` when speed matters most (many quick drafts). It was about
+twice as fast as nb3 at 1K in one trial and slightly cheaper.
 
 Switch to `pro` when the request needs:
 - Long or dense legible text (infographics, posters with paragraphs)
 - Complex multi-step instruction following or strict layout control
 
-For 2K/4K output, use `nb3` or `pro`.
-
 ### Examples
 
-Basic generation (lite, 1K):
+Basic generation (nb3, 1K):
 ```bash
 ccskill-nanobanana generate "a cat playing piano in watercolor style"
+```
+
+Fast draft with lite:
+```bash
+ccskill-nanobanana generate "a cat playing piano in watercolor style" --model lite
 ```
 
 High-resolution wide image with Pro:
@@ -104,9 +106,10 @@ ccskill-nanobanana generate "a die-cut sticker of a rocket launching, thick even
   --model nb3 --background transparent --aspect 1:1
 ```
 
-Layer decomposition (nb3; describe the layers in the prompt, do not set `--background`):
+Layer decomposition (nb3; describe the layers in the prompt, write the input's
+actual pixel size in place of 1152x864, do not set `--background`):
 ```bash
-ccskill-nanobanana generate "Decompose this image into 3 separate full-canvas layers at their exact original position and scale: (1) the clean inpainted background, (2) the mug, (3) the plant" \
+ccskill-nanobanana generate "Split this photo into 3 pixel-aligned layers. Every layer must use the same 1152x864 canvas as the input, and each object must stay at exactly the same pixel coordinates and size. Do not move, enlarge, shrink, center, or crop anything. Layer 1: the background with the objects removed and inpainted. Layer 2: the mug, on transparency. Layer 3: the plant, on transparency." \
   --model nb3 --reference ./photo.png --thinking high
 ```
 
@@ -131,12 +134,13 @@ ccskill-nanobanana generate "Replace the masked mug with a matte terracotta mug.
 
 Pick the guide matching the selected model and Read it when crafting non-trivial prompts:
 
-- **Lite** (default): [guides/prompting-lite.md](guides/prompting-lite.md) —
+- **nb3** (default): [guides/prompting-nb3.md](guides/prompting-nb3.md) —
+  keep clauses for edits, thinking levels, prompts and options for
+  transparency, layer decomposition, SVG, upscaling, and masks, with results
+  measured on this CLI.
+- **Lite**: [guides/prompting-lite.md](guides/prompting-lite.md) —
   5 core components (Style/Subject/Setting/Action/Composition), editing
   strategies, fast-iteration workflow.
-- **nb3**: [guides/prompting-nb3.md](guides/prompting-nb3.md) — keep clauses
-  for edits, thinking levels, prompts and options for transparency, layer
-  decomposition, SVG, upscaling, and masks.
 - **Pro**: [guides/prompting-pro.md](guides/prompting-pro.md) — Creative
   Director approach, text rendering & infographics, identity locking,
   structural control, 2D→3D.
@@ -186,7 +190,7 @@ the files live — the gallery store itself is always written to regardless.
 
 | Use case | First choice |
 |---|---|
-| Fast, cheap everyday generation & iteration | nanobanana (lite) |
+| Everyday generation & iteration | nanobanana (nb3; lite when speed matters most) |
 | Dense Japanese/multilingual text, complex instructions | gptimage or nanobanana (pro) — compare |
 | 2K/4K high-resolution output | nanobanana (pro or nb3) |
 | Transparent background | nanobanana (nb3 only; gptimage's gpt-image-2 cannot) |
@@ -194,8 +198,11 @@ the files live — the gallery store itself is always written to regardless.
 
 ## Notes
 
-- Nano Banana is a paid API; charges apply per image. Prefer `lite` unless the
-  task needs nb3 or Pro (see Model Selection).
+- Nano Banana is a paid API; charges apply per image. A 1K image costs about
+  the same on nb3 and lite (~$0.039 vs ~$0.034 in one trial), but cost grows
+  quickly with resolution, `--thinking high`, layer decomposition, and SVG
+  (see the "Measured" row in Model Selection). Draft at 1K and raise settings
+  only for the final image.
 - Layer decomposition bills each returned layer as one image.
 - Generated images include a SynthID watermark. Nano Banana 3 images also
   carry C2PA Content Credentials.
@@ -220,6 +227,8 @@ Run `ccskill-nanobanana doctor` first. Common issues:
 | `[Error] 応答に内容がありませんでした（finish_reason=... / ...）` | The response was blocked or stopped; the reason is in the parentheses. Rewrite the prompt. Transparent outputs are blocked more often than opaque ones |
 | Transparent image has a painted checkerboard or light fringe | Remove "checkerboard" and any background words from the prompt |
 | Layer count differs from the prompt, or layers repeat | The model does not always return the requested number of images; delete duplicates or run again |
+| A layer is enlarged or shifted | Write the input's pixel size in the prompt ("Every layer must use the same 1152x864 canvas as the input ...") and keep `--thinking high`; see prompting-nb3.md |
+| `--task svg` with `--background transparent` gave an opaque preview | In one trial the preview PNG was not transparent. For a transparent PNG, use `--background transparent` without `--task svg` |
 | `[Info] SVG は返りませんでした。返ってきた画像だけを保存します` | The API does not always return the SVG; only the PNG preview was saved. Run again |
 | Upscaling to 8K fails | 8K needs an input of at least 2K; upscale to 2K first |
 | Old skill `nano-banana-pro` still appears | Re-run `./install.sh` (it migrates the old registration) |

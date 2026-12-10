@@ -7,6 +7,12 @@ character consistency, precise editing, and real-world knowledge. Because each
 image costs a fraction of Pro, the ideal workflow is **rapid iteration**:
 generate, inspect, refine the prompt, regenerate.
 
+Lite is no longer this skill's default; nb3 is. Choose Lite when speed matters
+most. In one trial with this CLI and the same prompt, Lite made a 1K image in
+3.8 s for about $0.034, versus 8.5 s and about $0.039 on nb3. In that trial
+Lite also added objects the prompt did not ask for (bookshelves, a framed
+print), while nb3 drew only what was named.
+
 ## The 5 Core Prompt Components
 
 Structure every prompt around these five elements:
@@ -49,7 +55,7 @@ Google's own pages disagree on how well Lite edits. The Gemini API image
 generation page says Lite is "not optimized for multiple reference inputs or
 multi-turn sequential editing", while the Lite model page lists fast multi-turn
 local edits as a key feature. If an edit must leave the rest of the image
-untouched, or uses several reference images, prefer `--model nb3` (see
+untouched, or uses several reference images, prefer nb3, the default (see
 [prompting-nb3.md](prompting-nb3.md)).
 
 ## Advanced Techniques
@@ -66,8 +72,9 @@ untouched, or uses several reference images, prefer `--model nb3` (see
 
 ## Lite-Specific Notes
 
+- Pass `--model lite`; without it the CLI uses nb3.
 - Resolution is fixed at 1K. If the user needs 2K/4K output or extremely
-  dense text (complex infographics), switch to `--model pro` or `--model nb3`.
+  dense text (complex infographics), use nb3 (the default) or `--model pro`.
 - Transparent backgrounds, layer decomposition, layered SVG, upscaling, mask
   editing, and 8K are nb3 only.
 - `--thinking` accepts `minimal` (default) or `high`.
