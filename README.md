@@ -89,7 +89,7 @@ Options:
 | `--aspect` | Aspect ratio | `16:9` (with `--reference`: the reference image's ratio) | `1:1`, `16:9`, `9:16`, `4:3`, etc. (nb3 adds `1:4`, `4:1`, `1:8`, `8:1`) |
 | `--thinking` | Thinking level | model default | `minimal`, `medium`, `high` (lite: `minimal`/`high`, pro: not accepted) |
 | `--background` | Background (nb3 only) | model default | `auto`, `transparent`, `opaque` |
-| `--task` | Special task (nb3 only) | none | `svg` (layered SVG), `upscale` (enlarge the reference images; no prompt or `--aspect`) |
+| `--task` | Special task (nb3 only) | none | `svg` (layered SVG), `upscale` (enlarge the reference images; no prompt, `--aspect`, or `--thinking`) |
 | `--mask` | Mask for partial editing (nb3 only) | none | PNG the same size as the first reference, which is the image being edited; its white area is edited |
 | `--reference` | Reference image(s), repeatable | none | image path (up to 14, counting `--mask`) |
 

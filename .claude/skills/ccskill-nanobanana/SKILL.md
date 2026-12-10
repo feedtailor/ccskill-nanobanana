@@ -49,7 +49,7 @@ The prompt is required, except with `--task upscale`, which takes none.
 | `--aspect` | Aspect ratio | `16:9`; with `--reference`: not sent (the reference image's ratio is kept). Not allowed with `--task upscale` | `1:1`, `16:9`, `9:16`, `4:3`, `3:2`, etc. nb3 accepts 14 ratios, including `1:4`, `4:1`, `1:8`, `8:1`, `21:9` |
 | `--thinking` | Thinking level | model default (lite: `minimal` / nb3: `medium`) | lite: `minimal`, `high` / nb3: `minimal`, `medium`, `high` / pro: not accepted |
 | `--background` | Background (nb3 only) | not sent (model default) | `auto`, `transparent`, `opaque` |
-| `--task` | Special task (nb3 only) | none | `svg` (layered SVG + PNG preview), `upscale` (enlarge the `--reference` images; needs at least one, and takes no prompt, `--aspect`, or `--mask`) |
+| `--task` | Special task (nb3 only) | none | `svg` (layered SVG + PNG preview), `upscale` (enlarge the `--reference` images; needs at least one, and takes no prompt, `--aspect`, `--mask`, or `--thinking`) |
 | `--mask` | Mask PNG for partial editing (nb3 only) | none | PNG with the same pixel size as the first `--reference` (PNG/JPEG/WebP), which is the image being edited; its white areas (value > 127) are edited. Cannot be combined with `--task` |
 | `--output` | Output directory | `./generated_images` | any path |
 | `--reference` | Reference image(s), repeatable | none | image file path (up to 14, counting `--mask`) |
@@ -161,7 +161,8 @@ Universal principles (all models):
   recording model, prompt, resolution, aspect ratio, and reference images, plus
   thinking level, background, task, and mask when given. `resolution` and
   `aspect_ratio` are `null` when left to the API or the reference image, and
-  `prompt` is `null` for `--task upscale`. Images from the same
+  `prompt` is `null` for `--task upscale`, which also records the input
+  image of each output as `source_image`. Images from the same
   call share a `group_id` and carry `part_index` / `part_count`.
 - Every image is also stocked into the user-wide gallery store
   (`~/.ccskill-nanobanana/gallery/`, override with `CCSKILL_NANOBANANA_GALLERY_DIR`),
@@ -208,10 +209,11 @@ Run `ccskill-nanobanana doctor` first. Common issues:
 |---|---|
 | `command not found: ccskill-nanobanana` | `cd <repo> && ./install.sh`, ensure `~/.local/bin` is in PATH |
 | API error mentioning key | Configure `GEMINI_API_KEY` (env or repo `.env`) |
+| `doctor` marks google-genai with ✗ (`>= 3.8.0 required`) | `cd <repo> && ./install.sh` |
 | `モデル ... は解像度 ... に対応していません` | lite is 1K-only; 8K is nb3-only. Drop `--resolution` or change `--model` |
 | `モデル ... は --background の指定に対応していません` (also `--task` / `--mask`) | These are nb3-only; add `--model nb3` |
 | `モデル ... は思考の深さ ... に対応していません` | pro does not accept `--thinking`; lite accepts only `minimal` / `high` |
-| `--task upscale では ...` | Upscale takes only images: give at least one `--reference`, and drop the prompt, `--aspect`, and `--mask` |
+| `--task upscale では ...` | Upscale takes only images: give at least one `--reference`, and drop the prompt, `--aspect`, `--mask`, and `--thinking` |
 | `--task svg では --mask を指定できません` | SVG output cannot use a mask; drop one of them |
 | `--mask を使うときは、...` / `--mask には PNG を指定してください` / `マスクの寸法 ... と違います` / `マスク編集の編集対象は ... にしてください` | The first `--reference` is the image being edited (PNG/JPEG/WebP); the mask must be a PNG of exactly the same pixel size |
 | Mask edit fails at the API | The image being edited must be between 512x512 and 2K |

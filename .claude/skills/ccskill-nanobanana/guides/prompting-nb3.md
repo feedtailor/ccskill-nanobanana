@@ -115,6 +115,9 @@ ccskill-nanobanana generate "Replace the cracked blue mug inside the masked area
   JPEG, or WebP). The mask must be a PNG with the same pixel size as that
   image (the CLI rejects it otherwise); white (>127) is edited, black is
   kept. The base image must be between 512x512 and 2K. [AS]
+- For camera photos with an EXIF orientation, draw the mask in the photo's
+  displayed orientation; the CLI rotates the photo to match before sending
+  it and before comparing sizes. [AS]
 - Masks cannot be combined with `--task svg` [AS] or `--task upscale`; the
   CLI rejects both. The 14-image reference limit counts the mask.
 - Mask the old object plus its shadow and reflection, with a small margin.
@@ -250,7 +253,7 @@ ccskill-nanobanana generate --task upscale --model nb3 --reference ./approved_2k
 - 8K needs an input of at least 2K class. From a 1K image, upscale to 2K
   first, then upscale that to 8K. [AS]
 - 1 to 14 images per call; one output per input, in input order. [AS]
-- `--thinking` has no effect. [AS]
+- Thinking has no effect on upscaling [AS], so the CLI rejects `--thinking`.
 
 ## Colors, Fonts, and Text
 

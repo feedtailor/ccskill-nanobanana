@@ -48,7 +48,7 @@ ccskill-nanobanana generate "プロンプト" [オプション...]
 | `--aspect` | アスペクト比 | `16:9`。`--reference` があるときは送らない (参照画像の比率のまま)。`--task upscale` では指定不可 | `1:1`, `16:9`, `9:16`, `4:3`, `3:2` など。nb3 は `1:4`, `4:1`, `1:8`, `8:1`, `21:9` を含む14種 |
 | `--thinking` | 思考の深さ | モデルの既定 (lite: `minimal` / nb3: `medium`) | lite: `minimal`, `high` / nb3: `minimal`, `medium`, `high` / pro: 指定不可 |
 | `--background` | 背景 (nb3 のみ) | 送らない (モデルの既定) | `auto`, `transparent`, `opaque` |
-| `--task` | 特殊な処理 (nb3 のみ) | なし | `svg` (レイヤー付き SVG とプレビュー PNG)、`upscale` (`--reference` の画像を拡大。`--reference` が1枚以上必要で、プロンプト・`--aspect`・`--mask` は指定できない) |
+| `--task` | 特殊な処理 (nb3 のみ) | なし | `svg` (レイヤー付き SVG とプレビュー PNG)、`upscale` (`--reference` の画像を拡大。`--reference` が1枚以上必要で、プロンプト・`--aspect`・`--mask`・`--thinking` は指定できない) |
 | `--mask` | 部分編集用のマスク PNG (nb3 のみ) | なし | 1枚目の `--reference` (PNG/JPEG/WebP) が編集対象で、マスクはそれと同じ画素数の PNG にする。白 (値 127 より大きい) の部分が編集される。`--task` とは併用できない |
 | `--output` | 出力ディレクトリ | `./generated_images` | 任意のパス |
 | `--reference` | 参照画像(複数指定可) | なし | 画像ファイルパス (`--mask` と合わせて最大14枚) |
@@ -154,7 +154,7 @@ ccskill-nanobanana generate "Replace the masked mug with a matte terracotta mug.
 - 各画像の隣に JSON メタデータ `{画像名}.json` を出力
   (モデル・プロンプト・解像度・アスペクト比・参照画像を記録。思考の深さ・背景・task・マスクは
   指定したときのみ記録。解像度や縦横比を API や参照画像に任せたときは `resolution`・`aspect_ratio` が、
-  `--task upscale` では `prompt` が `null` になる)。同じ生成で出た画像には共通の `group_id` と、
+  `--task upscale` では `prompt` が `null` になる。`--task upscale` では各出力の元画像を `source_image` に記録する)。同じ生成で出た画像には共通の `group_id` と、
   `part_index` / `part_count` を記録する
 - どのプロジェクトから生成しても、ユーザ共通のギャラリーストアに蓄積される
   (`~/.ccskill-nanobanana/gallery/`、`CCSKILL_NANOBANANA_GALLERY_DIR` で変更可)
@@ -200,10 +200,11 @@ ccskill-nanobanana browse --bind 0.0.0.0   # リモート開発時に別マシ�
 |---|---|
 | `command not found: ccskill-nanobanana` | `cd <repo> && ./install.sh`、`~/.local/bin` が PATH にあるか確認 |
 | APIキー関連のエラー | `GEMINI_API_KEY` を設定（環境変数またはリポジトリの `.env`） |
+| `doctor` で google-genai に ✗ が付く (`>= 3.8.0 required`) | `cd <repo> && ./install.sh` |
 | `モデル ... は解像度 ... に対応していません` | lite は 1K のみ、8K は nb3 のみ。`--resolution` を外すか `--model` を変える |
 | `モデル ... は --background の指定に対応していません` (`--task` / `--mask` も同様) | nb3 専用のオプション。`--model nb3` を付ける |
 | `モデル ... は思考の深さ ... に対応していません` | pro は `--thinking` を指定できない。lite は `minimal` / `high` のみ |
-| `--task upscale では ...` | 拡大には画像だけを渡す。`--reference` を1枚以上指定し、プロンプト・`--aspect`・`--mask` を外す |
+| `--task upscale では ...` | 拡大には画像だけを渡す。`--reference` を1枚以上指定し、プロンプト・`--aspect`・`--mask`・`--thinking` を外す |
 | `--task svg では --mask を指定できません` | SVG の生成ではマスクを使えない。どちらかを外す |
 | `--mask を使うときは、...` / `--mask には PNG を指定してください` / `マスクの寸法 ... と違います` / `マスク編集の編集対象は ... にしてください` | 1枚目の `--reference` が編集対象 (PNG/JPEG/WebP)。マスクはそれと同じ画素数の PNG にする |
 | マスク編集が API のエラーになる | 編集対象の画像は 512x512 〜 2K にする |

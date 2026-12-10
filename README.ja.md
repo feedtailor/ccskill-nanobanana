@@ -92,7 +92,7 @@ ccskill-nanobanana generate --task upscale --model nb3 --reference ./approved.pn
 | `--aspect` | 縦横比（例 `16:9`, `1:1`。Nano Banana 3 は `1:4`, `4:1`, `1:8`, `8:1` も可） | `16:9`（参照画像があるときは参照画像の比率） |
 | `--thinking` | 思考の深さ `minimal` / `medium` / `high`（Lite は `minimal` と `high` のみ、Pro は指定不可） | モデルの既定 |
 | `--background` | Nano Banana 3 のみ。背景を `auto` / `transparent`（透明） / `opaque` から選びます | モデルの既定 |
-| `--task` | Nano Banana 3 のみ。`svg` でレイヤー付き SVG を作り、`upscale` で参照画像を拡大します（拡大ではプロンプトと `--aspect` を指定しません） | なし |
+| `--task` | Nano Banana 3 のみ。`svg` でレイヤー付き SVG を作り、`upscale` で参照画像を拡大します（拡大ではプロンプト・`--aspect`・`--thinking` を指定しません） | なし |
 | `--mask` | Nano Banana 3 のみ。部分編集に使うマスクの PNG で、編集対象の1枚目の参照画像と同じ大きさにします。白い部分だけを編集します | なし |
 | `--reference` | 参照する画像（`--mask` と合わせて最大14枚） | なし |
 
