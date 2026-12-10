@@ -1,4 +1,4 @@
-google-genai>=1.52.0
+google-genai>=3.8.0
 Pillow>=10.0.0
 python-dotenv>=1.0.0
 pytest>=8.0.0

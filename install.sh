@@ -5,7 +5,7 @@
 # clone → cd → ./install.sh だけで、どのプロジェクトからでも
 # 人間にも AI (Claude Code) にも使える状態にする。
 #
-#   1. python3 (>= 3.10) チェック
+#   1. python3 (>= 3.11) チェック (google-genai 3.8.0 以上の要件)
 #   2. venv 構築 + 依存インストール(冪等)
 #   3. ~/.local/bin/ccskill-nanobanana symlink 配備(PATH コマンド化)
 #   4. ~/.claude/skills/ccskill-nanobanana symlink 登録(ユーザレベルスキル)
@@ -45,25 +45,31 @@ echo "Master: $REPO_DIR"
 echo ""
 
 # ========================================
-# 1. python3 チェック (>= 3.10)
+# 1. python3 チェック (>= 3.11)
 # ========================================
 
 echo "Step 1: Checking prerequisites..."
 
-# 3.10+ の Python を探索(macOS のシステム python3 は 3.9 のため、
-# バージョン付きコマンドを優先して探す)
+# 3.11+ の Python を探索(google-genai 3.8.0 以上が Python 3.11 以上を要求する。
+# macOS のシステム python3 は 3.9 のため、バージョン付きコマンドを優先して探す)
 _py_ok() {
-    "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null
+    "$1" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null
 }
 
-VENV_PYTHON="$REPO_DIR/venv/bin/python"
+VENV_DIR="$REPO_DIR/venv"
+VENV_PYTHON="$VENV_DIR/bin/python"
+RECREATE_VENV=false
 
 PYTHON_BIN=""
 if [ -x "$VENV_PYTHON" ] && _py_ok "$VENV_PYTHON"; then
     # 既存 venv が有効ならそれを使う(システム Python は不問)
     PYTHON_BIN="$VENV_PYTHON"
 else
-    for cand in python3.13 python3.12 python3.11 python3.10 python3; do
+    if [ -e "$VENV_DIR" ]; then
+        # 3.11 未満(または壊れた)venv は作り直す。venv は生成物なので消してよい
+        RECREATE_VENV=true
+    fi
+    for cand in python3.13 python3.12 python3.11 python3; do
         if command -v "$cand" &> /dev/null && _py_ok "$cand"; then
             PYTHON_BIN="$cand"
             break
@@ -72,7 +78,7 @@ else
 fi
 
 if [ -z "$PYTHON_BIN" ]; then
-    echo -e "${RED}Error: Python 3.10+ is required but was not found${NC}"
+    echo -e "${RED}Error: Python 3.11+ is required but was not found${NC}"
     echo "Install it first (e.g. brew install python@3.13): https://www.python.org/"
     exit 1
 fi
@@ -85,6 +91,11 @@ echo ""
 # ========================================
 
 echo "Step 2: Setting up Python environment..."
+
+if [ "$RECREATE_VENV" = true ]; then
+    echo -e "${YELLOW}Existing venv does not use Python 3.11+; recreating it${NC}"
+    /bin/rm -rf "$VENV_DIR"
+fi
 
 if [ ! -x "$VENV_PYTHON" ]; then
     "$PYTHON_BIN" -m venv "$REPO_DIR/venv"

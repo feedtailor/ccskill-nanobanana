@@ -1,8 +1,19 @@
 # Prompting Guide — Nano Banana Pro (gemini-3-pro-image)
 
+## Pro or nb3?
+
+- Transparent backgrounds, layer decomposition, layered SVG, upscaling, mask
+  editing, and 8K are nb3 only. For those, use nb3 (the default model) and
+  [prompting-nb3.md](prompting-nb3.md).
+- Pro's thinking level cannot be changed; `--thinking` is rejected for Pro.
+- Areas where Pro was reported to do better than nb3 (community reports,
+  mostly single trials): photographic skin texture, shallow depth of field
+  with a blurred background, and textured painting media such as pencil or
+  watercolor. Details and sources are in prompting-nb3.md.
+
 ## Quick Reference
 
-> Source: [7 tips to get the most out of Nano Banana Pro](https://blog.google/products/gemini/prompting-tips-nano-banana-pro/) - Google Official Blog
+> Source: [7 tips to get the most out of Nano Banana Pro](https://blog.google/products-and-platforms/products/gemini/prompting-tips-nano-banana-pro/) - Google Official Blog
 
 Include these elements in your prompts for better results:
 
