@@ -12,7 +12,8 @@ import sys
 import time
 from pathlib import Path
 
-REPO = Path("/Users/oishi/projects/ccskill-nanobanana")
+# このファイルは .claude/issues/041/ に置かれているので、3つ上がリポジトリの最上位
+REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
 
 import generate_image  # noqa: E402

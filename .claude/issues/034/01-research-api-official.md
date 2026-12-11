@@ -1,7 +1,7 @@
 # Nano Banana 3 対応のための一次情報調査メモ
 
 - 調査日: 2026-12-09
-- 対象プロジェクト: /Users/oishi/projects/ccskill-nanobanana（generate_image.py / requirements.txt）
+- 対象プロジェクト: ~/projects/ccskill-nanobanana（generate_image.py / requirements.txt）
 - 情報源: 公式ページ（ai.google.dev → aistudio.google.com へ転送、docs.cloud.google.com、cloud.google.com/blog、blog.google、deepmind.google、github.com/googleapis/python-genai）。すべて Firecrawl で本文を取得して読んだもの。取得した本文の写しは `/private/tmp/claude-501/s/311728565174/scratchpad/pages/` にある
 - 表記: 各事実の末尾の [S番号] は末尾の出典一覧に対応する
 
