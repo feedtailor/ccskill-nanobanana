@@ -204,6 +204,9 @@ the files live — the gallery store itself is always written to regardless.
   (see the "Measured" row in Model Selection). Draft at 1K and raise settings
   only for the final image.
 - Layer decomposition bills each returned layer as one image.
+- Before generating dozens of images in a row, ask the user to check the
+  monthly spend cap and this month's usage at https://ai.studio/spend.
+- Even in a batch, run one call at a time and stop at the first error.
 - Generated images include a SynthID watermark. Nano Banana 3 images also
   carry C2PA Content Credentials.
 - Verify factual accuracy of generated diagrams/infographics before use.
@@ -230,5 +233,6 @@ Run `ccskill-nanobanana doctor` first. Common issues:
 | A layer is enlarged or shifted | Write the input's pixel size in the prompt ("Every layer must use the same 1152x864 canvas as the input ...") and keep `--thinking high`; see prompting-nb3.md |
 | `--task svg` with `--background transparent` gave an opaque preview | In one trial the preview PNG was not transparent. For a transparent PNG, use `--background transparent` without `--task svg` |
 | `[Info] SVG は返りませんでした。返ってきた画像だけを保存します` | The API does not always return the SVG; only the PNG preview was saved. Run again |
+| 429 with `exceeded its monthly spending cap` | The monthly spend cap is reached. It persists until the user raises the cap at https://ai.studio/spend; do not retry |
 | Upscaling to 8K fails | 8K needs an input of at least 2K; upscale to 2K first |
 | Old skill `nano-banana-pro` still appears | Re-run `./install.sh` (it migrates the old registration) |
