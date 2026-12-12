@@ -194,6 +194,8 @@ ccskill-nanobanana browse --bind 0.0.0.0   # リモート開発時に別マシ�
   SVG を使う、といった場合は費用が大きく増える（モデルの選び方の「試行の結果」の行を参照）。下書きは 1K で作り、
   設定を上げるのは仕上げの1枚だけにすること
 - レイヤー分解では、返ってきたレイヤー1枚ごとに画像1枚分の料金がかかる
+- 何十枚もまとめて生成する前に、月の利用額の上限と今月の利用額を https://ai.studio/spend で確かめるよう、ユーザに伝える
+- まとめて生成するときも1回ずつ実行し、エラーが出たら次の呼び出しをしない
 - 生成画像には SynthID ウォーターマークが含まれる。Nano Banana 3 の画像には
   C2PA のコンテンツ認証情報 (Content Credentials) も付く
 - 生成した図表・インフォグラフィックの事実正確性は使用前に検証すること
@@ -220,5 +222,6 @@ ccskill-nanobanana browse --bind 0.0.0.0   # リモート開発時に別マシ�
 | レイヤーが拡大されたり位置がずれたりする | 入力画像の画素数をプロンプトに書き（"Every layer must use the same 1152x864 canvas as the input ..."）、`--thinking high` のままにする。詳しくは prompting-nb3.md |
 | `--task svg` に `--background transparent` を付けたのにプレビューが透過にならない | 1回の試行ではプレビューの PNG は透過しなかった。透過 PNG が欲しいときは `--task svg` を付けずに `--background transparent` を使う |
 | `[Info] SVG は返りませんでした。返ってきた画像だけを保存します` | SVG が返らないことがあり、プレビューの PNG だけが保存された。生成し直す |
+| 429 で `exceeded its monthly spending cap` | 月の利用額の上限に達した。ユーザが https://ai.studio/spend で上限を上げるまで続くため、リトライしない |
 | 8K への拡大が失敗する | 8K には 2K 以上の入力が必要。先に 2K へ拡大する |
 | 旧スキル `nano-banana-pro` が残っている | `./install.sh` を再実行（旧登録を自動移行する） |
