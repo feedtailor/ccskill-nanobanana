@@ -1,0 +1,11 @@
+A clean flat infographic in a 16:9 format for a software README, explaining a four-step workflow from left to right. Off-white background (#FAF8F3), banana yellow (#F7C948), charcoal (#22252A) and teal (#1F8A8A). Four rounded cards of equal size in a row, connected by three short arrows. Each card has a simple friendly flat icon above its text: card 1 a speech bubble, card 2 a pencil writing on a sheet of paper, card 3 a paintbrush painting a small landscape picture, card 4 a folder holding a picture file. Under the row of cards, a single row of five small rounded tags.
+
+All text is Japanese exactly as quoted, set in a bold rounded Gothic typeface in charcoal, with no other text:
+- Title at the top left, large: "ひとことが、画像になるまで"
+- Card 1 heading: "1 依頼する" and inside the speech bubble: "ヒーロー画像がほしい"
+- Card 2 heading: "2 Claude がプロンプトを書く" and below it, smaller: "モデルと解像度も選ぶ"
+- Card 3 heading: "3 Nano Banana 3 が描く" and below it, smaller: "1K なら約8.5秒・約$0.039"
+- Card 4 heading: "4 保存する" and below it, smaller: "画像とメタデータ（JSON）"
+- The five tags, left to right: "透過 PNG", "レイヤー分解", "編集できる SVG", "マスク編集", "最大 8K"
+
+Even spacing, generous margins, crisp edges.

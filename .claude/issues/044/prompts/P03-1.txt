@@ -1,0 +1,9 @@
+An ultra-wide panoramic illustration of one continuous river valley in the Japanese countryside, in which the seasons change smoothly from left to right like a picture scroll. Clean flat color shapes with soft gradients and fine detail, no outlines, calm muted palette, everything in focus.
+
+Follow this exact spatial layout along the width:
+- x = 0-25% (far left): spring. Cherry trees in full bloom on the riverbank, pale pink petals drifting, light-green rice seedlings in flooded paddies, morning haze.
+- x = 25-50%: summer. Deep green rice fields and forest, towering white cumulus clouds, a wooden bridge crossing the river, a child with a straw hat and an insect net.
+- x = 50-75%: autumn. Golden rice ready for harvest, rice sheaves drying on racks, red and orange maples on the hillside, persimmons on a bare tree, low warm sunlight.
+- x = 75-100% (far right): winter. Deep snow on thatched farmhouses, smoke from a chimney, bare trees, the river edged with ice, a blue dusk sky with the first stars.
+
+The same river flows unbroken through all four parts from left to right, and the same mountain ridge runs along the horizon. Between neighboring seasons the colors blend gradually over a short distance, with no hard border, no panels and no frames. No text.
