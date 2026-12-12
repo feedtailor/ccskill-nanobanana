@@ -17,3 +17,12 @@
 | ![19](../assets/capability-survey/categories/19_urban_tokyo_rainy_night_v3.jpg) 19 雨上がりの東京夜景 | ![20](../assets/capability-survey/categories/20_vehicle_cafe_racer_motorcycle.jpg) 20 ビンテージバイク | ![21](../assets/capability-survey/categories/21_sports_rock_climbing_action.jpg) 21 スポーツアクション |
 | ![22](../assets/capability-survey/categories/22_pet_shiba_inu_autumn.jpg) 22 ペット写真 | ![23](../assets/capability-survey/categories/23_wildlife_red_fox_snow.jpg) 23 野生動物 | ![24](../assets/capability-survey/categories/24_line_drawing_fashion_sketch.jpg) 24 ファッション線画 |
 | ![25](../assets/capability-survey/categories/25_sumi_e_heron_ink_wash.jpg) 25 水墨画 | ![26](../assets/capability-survey/categories/26_kids_crayon_doodle_family.jpg) 26 子供のクレヨン画 | |
+
+## Nano Banana Pro との比較
+
+作例14と19を、同じプロンプトで Nano Banana Pro（`gemini-3-pro-image`）でも生成しました。Pro は 2K で生成し、Lite と同じ大きさに縮小しています。
+
+| Lite | Pro |
+|---|---|
+| ![14 Lite](../assets/capability-survey/categories/14_japanese_poster_vertical_tategaki.jpg) | ![14 Pro](../assets/capability-survey/pro-comparison/14_japanese_poster_vertical_tategaki_pro.jpg) |
+| ![19 Lite](../assets/capability-survey/categories/19_urban_tokyo_rainy_night_v3.jpg) | ![19 Pro](../assets/capability-survey/pro-comparison/19_urban_tokyo_rainy_night_v3_pro.jpg) |
