@@ -182,7 +182,7 @@ cmd_doctor() {
     if [ "$provider_key_set" -eq 0 ]; then
         echo -e "  $ng No provider API key configured — image generation will fail"
         echo "     Gemini: https://aistudio.google.com/apikey"
-        echo "     Atlas:  https://www.atlascloud.ai/console/api-keys"
+        echo "     Atlas:  https://www.atlascloud.ai/console/api-keys?utm_source=github&utm_medium=link&utm_campaign=ccskill-nanobanana"
         hard_fail=1
     fi
 
