@@ -1,0 +1,8 @@
+A layered flyer in a vertical 3:4 format with live editable text layers, for a letterpress printing workshop. Two-color print look on warm off-white paper (#F5EFE4): vermilion (#D9482B) and ink navy (#1B2A49). Clean imagery on its own layers: large overlapping circles and stripes as a geometric background in the upper half, and in the lower half a simple flat illustration of a tabletop letterpress machine, a tray of metal type and a few printed cards.
+
+Editable text, each on its own text layer, exactly as quoted and nothing else:
+- headline, large, navy, font "Zen Old Mincho" bold: "はじめての活版印刷"
+- subheading, vermilion, font "Noto Sans JP" medium: "名刺づくり体験教室"
+- date line, navy, font "Noto Sans JP": "2027年5月15日（土）・16日（日）"
+- details line, navy, smaller, font "Noto Sans JP": "各日 10:00 / 14:00（約90分）　定員 各回6名"
+- price badge, white text on a vermilion circle, font "Noto Sans JP" bold: "参加費 3,500円"

@@ -1,0 +1,11 @@
+A flat, print-ready Japanese summer fireworks festival poster in a vertical 3:4 format, not a photo of a poster. Style: bold modern graphic illustration with flat shapes and subtle paper grain. A deep indigo night sky (#14213D) with large fireworks in vermilion (#E4572E), gold (#F2B544) and pale cyan (#9BD8E0) bursting in the upper left and center, their reflections on a calm river, small black silhouettes of people in yukata on the riverbank at the bottom, and a low bridge at the left.
+
+Typography, all text in Japanese exactly as quoted, with no other text:
+- Main headline set vertically (tategaki, characters stacked from top to bottom) along the right edge, in a very large heavy Mincho typeface in white: "納涼 花火の夕べ"
+- To the left of the headline, a shorter vertical line in gold, in a thin Gothic typeface: "川風と、二千発。"
+- At the bottom, on a solid indigo band, three horizontal lines in white Gothic type, centered:
+"2027年8月14日（土）19:30〜20:30"
+"会場　河川敷 特設会場　入場無料"
+"雨天の場合は翌日に順延します"
+
+Keep generous margins. The fireworks must not cross the headline.

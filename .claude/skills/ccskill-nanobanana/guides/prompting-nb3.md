@@ -3,7 +3,7 @@
 nb3 is this skill's default model. Use this guide whenever the model is nb3.
 Each technique names its source. Official Google pages are cited by key.
 Findings from people outside Google are marked "community report". [T] marks
-trials run with this CLI on 2026-12-10. Almost all community reports and every
+trials run with this CLI on 2026-12-10 and 2026-12-12. Almost all community reports and every
 [T] result come from a single run, so treat them as hints, not rules. Costs
 for [T] are estimates from the token counts and the published prices.
 
@@ -57,6 +57,9 @@ angle, cup in the left third with clean space on the right for copy.
 - State context and intent ("a minimalist skincare wordmark logo for frosted
   glass packaging" beats "a logo"). Build complex scenes back to front:
   background, then midground, then foreground. [VB]
+- Placement can be specified in detail. 12 scenes and 5 signs, each with a
+  position, all appeared in both of two trials. In an 8:1 image, left-to-right
+  order given as percentages was right both times. [T]
 
 ## Four Habits [CG]
 
@@ -96,7 +99,8 @@ angle, cup in the left third with clean space on the right for copy.
 
   The 8K size matches Google's docs. Viewed at full size, the 8K image's fine
   detail looked somewhat flat; whether it was upscaled internally could not be
-  told from the image. `--aspect 1:4` at 1K gave 512×2048. [T]
+  told from the image. `--aspect 1:4` at 1K gave 512×2048. Other sizes: 1K
+  16:9 = 1344×756, 2K 3:4 = 1752×2336, 2K 8:1 = 5632×704. [T]
 - Google's announcement and guide describe 1K and 2K as native and 4K/8K as
   upscaled [CG], while the API also accepts `4K`/`8K` as a generation size
   [AS]. Following habit 4, approve the image at 1K–2K, then run
@@ -154,6 +158,13 @@ ccskill-nanobanana generate "Replace the cracked blue mug inside the masked area
   matte terracotta mug of the same size. Keep everything else unchanged."
   changed only the mug; outside the mask the mean difference was 1.08/255,
   about what JPEG recompression causes. 10 s, about $0.043. [T]
+- A mask that hugs the old object's shape can fail to swap it for a similar
+  one (lemon slices stayed lemons). Make the mask large enough for the new
+  object and say what it is not ("a yuzu, not a lemon: ..."). [T]
+- A mask over one line of text replaced just that line, matching the font,
+  color, and position, in one try. [T]
+- A layer's alpha (from layer decomposition) works as a ready-made mask for
+  swapping that object. [T]
 - When `--reference` is given and `--aspect` is omitted, the CLI sends no
   aspect ratio, so the source image's ratio is kept. Leave `--aspect` unset
   for edits; changing the ratio is a known cause of shifted results. [CG]
@@ -177,7 +188,9 @@ ccskill-nanobanana generate "Die-cut matte vinyl sticker for a cloud platform: c
   stickers and catalog items, or ask for a "soft, semi-transparent contact
   shadow" if you want a grounded asset. [CG]
 - For glass, smoke, and soft shadows, state the alpha behavior: "a crystal
-  goblet, semi-transparent in the alpha channel". [AS]
+  goblet, semi-transparent in the alpha channel". [AS] Even so, a glass wind
+  chime came back opaque in all of three trials; soap bubbles came back
+  semi-transparent on the first try. [T]
 - Empty areas can hold alpha values of 1–5; treat `alpha < 16` as empty when
   cropping. [AS]
 - Transparent outputs are blocked by safety and recitation filters more often
@@ -242,7 +255,9 @@ ccskill-nanobanana generate "Decompose this image into 4 separate full-canvas re
   reproduces the input image exactly. Do not move, enlarge, shrink, center,
   or crop anything."
   That run took longer and cost more: 82 s and about $0.21 (8,482 thinking
-  tokens), versus 31 s and about $0.16 for the first. [T]
+  tokens), versus 31 s and about $0.16 for the first. [T] With the canvas
+  size stated, 4 layers aligned on the first try at both 1K (69 s, $0.18)
+  and 2K (104 s, $0.24). [T]
 - The model does not always return the number of images asked for. [AS]
   Duplicate layers were reported. (community report [R1])
 - Shadows were reported missing from the layers, so moved objects looked like
@@ -287,6 +302,8 @@ ccskill-nanobanana generate "A minimalist mid-century modern poster for a jazz f
   the preview PNG came back opaque (RGB); the SVG itself was a 3.1 KB pure
   vector file. For a transparent PNG, use `--background transparent` without
   `--task svg`. [T]
+- To render a large SVG to PNG with `rsvg-convert`, add `--unlimited` (a
+  10.3 MB SVG failed without it). [T]
 - For photographic lighting or complex compositing, prefer layer
   decomposition over SVG. [VB]
 
@@ -307,6 +324,9 @@ ccskill-nanobanana generate --task upscale --model nb3 --reference ./approved_2k
   first, then upscale that to 8K. [AS]
 - 1 to 14 images per call; one output per input, in input order. [AS]
 - Thinking has no effect on upscaling [AS], so the CLI rejects `--thinking`.
+- From 2K (16:9): to 4K took 29 s and about $0.115 (5440×3060); to 8K took
+  54–73 s and about $0.34 (10880×6120). At 8K full size, line art stayed
+  sharp, but a photoreal bouquet looked smoothly painted. [T]
 
 ## Colors, Fonts, and Text
 
@@ -321,7 +341,9 @@ ccskill-nanobanana generate --task upscale --model nb3 --reference ./approved_2k
 - For dense text use `--resolution 2K` and `--thinking high`. [VB]
 - For translation, give the exact translated strings in quotes:
   "Localize all English text on this slide into Spanish ("...", "..."). Keep
-  the grid, knob, and studio shadow identical." [CG]
+  the grid, knob, and studio shadow identical." [CG] Done this way, English,
+  Korean, and Chinese versions of an ad each came out right on the first try,
+  with the rest of the image unchanged. [T]
 - Japanese (ja-JP) is in the list of languages with the best performance. [AS]
 - Known limits: small text is often blurry at 1K, and long paragraphs or
   page-length text come out poorly. [MC]
@@ -329,7 +351,8 @@ ccskill-nanobanana generate --task upscale --model nb3 --reference ./approved_2k
   and a small line ("2027年4月3日〜5日　参加費 12,000円　定員30名") had no
   wrong characters at either size, and the small line was readable even at
   1K. The requested Mincho (明朝体) typeface was not followed; the headline
-  came out close to a Gothic (sans-serif) face. [T]
+  came out close to a Gothic (sans-serif) face; this happened again in a
+  later trial, where vertical text and its punctuation were set correctly. [T]
 - Read every word after generation. (community report [R1][R6][R8])
 
 ## Reference Images
@@ -340,6 +363,11 @@ ccskill-nanobanana generate --task upscale --model nb3 --reference ./approved_2k
   ("Place the ceramic vase from image 1 onto the wooden table from image 2")
   and say what not to copy from it, so its background or lighting does not
   leak in. [CG][VB]
+- A character sheet as reference kept the outfit, props, and colors in all
+  five scene generations. A sheet on a plain background sometimes came back with
+  plain margins around the scene. [T]
+- A floor plan (room lines, labeled furniture boxes) turned into a 3D room
+  with the layout matched and not mirrored, in both of two trials. [T]
 
 ## Iterating with This CLI
 

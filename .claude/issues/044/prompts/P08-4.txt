@@ -1,0 +1,1 @@
+Replace the Japanese text line inside the masked area with this exact text: "夏の花、入荷しました。" Use the same deep green color, the same Gothic typeface, the same size and the same left edge and baseline as the original line, on the same pale wooden shelf surface. Keep everything outside the masked area unchanged.
